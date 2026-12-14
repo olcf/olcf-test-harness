@@ -31,6 +31,8 @@ def command_prefix(cfg: Optional[OthctlRuntimeConfig] = None) -> str:
         "OTHCTL_DB_SQLITE_PATH": _absolute(cfg.db_sqlite_path),
         "OTHCTL_DB_TF_ENABLE": str(cfg.db_tf_enable),
         "OTHCTL_DB_TF_PATH": _absolute(cfg.db_tf_path),
+        "OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE": str(cfg.db_tf_sqlite_archive_enable),
+        "OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN": str(cfg.db_tf_sqlite_archive_when),
         # The job logs like the harness. Its log file is the run's own.
         "OTHCTL_LOG_LEVEL": cfg.log_level,
         "OTHCTL_CONSOLE_LOG_LEVEL": cfg.console_log_level,

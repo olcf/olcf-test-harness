@@ -158,6 +158,14 @@ class OthctlRuntimeConfig:
         self.db_tf_path = get(
             "OTHCTL_DB_TF_PATH", default=self._in_tests_directory("tf.db")
         )
+        self.db_tf_sqlite_archive_enable = get(
+            "OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE", default="1", regex=r"^[0-1]$"
+        )
+        self.db_tf_sqlite_archive_when = get(
+            "OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN",
+            default="complete",
+            regex=r"^(manual|complete|read)$",
+        )
 
         self.db_sqlite_enable = get(
             "OTHCTL_DB_SQLITE_ENABLE", default="0", regex=r"^[0-1]$"

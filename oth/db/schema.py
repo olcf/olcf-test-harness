@@ -380,15 +380,14 @@ class DatabaseBackend(ABC):
         self,
         start: Optional[datetime] = None,
         end: Optional[datetime] = None,
-        limit: Optional[int] = None,
         application: Optional[str] = None,
         test: Optional[str] = None,
     ) -> List[Run]:
         """Runs that began within the inclusive time bounds, newest first.
 
-        `start` is the lower bound and `end` is the upper bound. `limit` caps
-        the number returned, and `application` and `test` select runs by exact
-        name. A filter that is None is not applied."""
+        `start` is the lower bound and `end` is the upper bound, and `application`
+        and `test` select runs by exact name. A filter that is None is not
+        applied."""
         return []
 
     def get_events(self, run_id: Union[UUID, str]) -> List[Event]:

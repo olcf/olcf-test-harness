@@ -121,7 +121,6 @@ class DBHub:
         self,
         start: Optional[datetime] = None,
         end: Optional[datetime] = None,
-        limit: Optional[int] = None,
         application: Optional[str] = None,
         test: Optional[str] = None,
     ) -> List[Run]:
@@ -131,7 +130,6 @@ class DBHub:
                 lambda b: b.get_runs(
                     start=start,
                     end=end,
-                    limit=limit,
                     application=application,
                     test=test,
                 ),

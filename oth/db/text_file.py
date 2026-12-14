@@ -1,10 +1,11 @@
 import json
 import os
+import shutil
 from contextlib import suppress
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional, Set, TypeVar, Union
+from typing import Callable, List, Optional, TypeVar, Union
 from uuid import UUID
 
 from oth.config import get_config
@@ -28,6 +29,7 @@ from .schema import (
     sort_events,
     to_utc_datetime,
 )
+from .sqlite import SQLiteDatabase
 
 T = TypeVar("T")
 
@@ -53,6 +55,22 @@ class TextFileDatabase(DatabaseBackend):
     The prefix is the first two hex digits of the SHA-256 hash of the
     canonical run ID string.
     Run writes create the time index link before publishing the run record.
+
+    Optionally, a finished run is moved into an SQLite file, ``__archive__.sqlite``
+    in the database directory, when ``db_tf_sqlite_archive_enable`` is on.
+    ``db_tf_sqlite_archive_when`` sets how soon a run is archived, and each setting
+    includes the ones before it: ``manual`` archives when ``archive_run`` is called,
+    ``read`` also when a finished run is read, and ``complete`` also when the
+    completion is logged. The run is written to the archive in one transaction,
+    and its files and time index link are deleted only after that commits, so a
+    crash leaves the run in both places and a later archive finishes the job. A run
+    without a completion is never archived, and nothing is written to a run after
+    its completion. ``get_runs`` combines the archive and the files. Every other
+    read asks the archive first and returns what it finds, and only reads the files
+    when the archive has nothing. The archive is used whenever its file exists, even
+    if archiving is not enabled.
+    Writes never open the archive. The cost is that a second ``log_run`` for a run
+    that is archived already is not found to be a duplicate, as its files are gone.
     """
 
     IS_READABLE: bool = True
@@ -68,6 +86,7 @@ class TextFileDatabase(DatabaseBackend):
     _COMPLETION_FILE: str = "completion.json"
     _EVENTS_DIR: str = "events"
     _TIME_INDEX: str = "__index_time_utc__"
+    _ARCHIVE_FILE: str = "__archive__.sqlite"
     _ENCODING: str = "utf-8"
     _EVENT_NAMES = {name.value: name for name in EventName}
     _EVENT_FILES = {f"{state.value}.json": state for state in EventState}
@@ -79,6 +98,16 @@ class TextFileDatabase(DatabaseBackend):
         self.path.mkdir(parents=True, exist_ok=True)
 
         self._check_tfd_version()
+
+        config = get_config()
+        enabled: bool = config.db_tf_sqlite_archive_enable == "1"
+        when: str = config.db_tf_sqlite_archive_when
+        self._archive_on_complete: bool = enabled and when == "complete"
+        self._archive_on_read: bool = enabled and when in ("read", "complete")
+        self._archive_enabled: bool = enabled
+        # Opened when it is needed, since opening it runs SQL
+        self._archive_path: Path = self.path / self._ARCHIVE_FILE
+        self._archive: Optional[SQLiteDatabase] = None
         oh.log_debug(
             f"Text file database ready at {self.path} (version {self.TFD_VERSION})"
         )
@@ -130,6 +159,15 @@ class TextFileDatabase(DatabaseBackend):
         if not run_path.joinpath(self._RUN_FILE).is_file():
             raise DatabaseRunNotFoundError(run_id)
         return run_path
+
+    def _open_archive(self) -> Optional[SQLiteDatabase]:
+        """The SQLite archive, or None if no run has been archived yet.
+
+        The archive file is created by the first run that is archived. Until then
+        there is nothing to read, so None is returned without running any SQL."""
+        if self._archive is None and self._archive_path.exists():
+            self._archive = SQLiteDatabase(self._archive_path)
+        return self._archive
 
     @classmethod
     def _write_new(cls, path: Path, content: str) -> None:
@@ -207,44 +245,6 @@ class TextFileDatabase(DatabaseBackend):
         self._sync_directory(bucket.parent)
         self._sync_directory(self.path)
 
-    @staticmethod
-    def _run_ids(names: Iterable[str]) -> Iterable[UUID]:
-        for name in names:
-            try:
-                yield UUID(name)
-            except ValueError:
-                continue
-
-    def _scan_run_ids(self) -> Iterable[UUID]:
-        records = self.path / self._RECORDS_DIR
-        for prefix in self._list_names(records):
-            if len(prefix) != 2 or any(
-                char not in "0123456789abcdef" for char in prefix
-            ):
-                continue
-            for run_id in self._run_ids(self._list_names(records / prefix)):
-                if self._run_prefix(str(run_id)) == prefix:
-                    yield run_id
-
-    def _indexed_run_names(
-        self,
-        start: Optional[datetime],
-        end: Optional[datetime],
-    ) -> Optional[Set[str]]:
-        if start is None and end is None:
-            return None
-        first = self._hour(start) if start is not None else None
-        last = self._hour(end) if end is not None else None
-        time_root = self.path / self._TIME_INDEX
-        matches: Set[str] = set()
-        for hour in self._list_names(time_root):
-            if first is not None and hour < first:
-                continue
-            if last is not None and hour > last:
-                continue
-            matches.update(self._list_names(time_root / hour))
-        return matches
-
     def log_run(self, run: Run) -> None:
         record: dict = run.as_dict()
         run_path: Path = self._run_path(record["run_id"])
@@ -307,8 +307,178 @@ class TextFileDatabase(DatabaseBackend):
             completion.as_json,
             "completions",
         )
+        if self._archive_on_complete:
+            # The completion was just written, so it is not read again
+            self.archive_run(record["run_id"], completion=completion)
+
+    def archive_run(
+        self,
+        run_id: Union[UUID, str],
+        run: Optional[Run] = None,
+        completion: Optional[Completion] = None,
+    ) -> None:
+        """Move a finished run from the files to the archive. Does nothing for a run
+        without a completion, which includes a run that is archived already.
+
+        The run is written to the archive in one transaction, and only then are its
+        files and time index link deleted, so a crash leaves it in both places and a
+        later call finishes the job. The directories above the run are kept, since
+        another process may be creating a run in them. A record that the caller has
+        read already can be passed in, so that it is not read again.
+
+        Raises ``ValueError`` if archiving is not enabled, and
+        ``DatabaseCorruptedRecordError`` for a run that has a completion but no run
+        record, or a record that cannot be read."""
+        if not self._archive_enabled:
+            raise ValueError(
+                "archiving is not enabled: OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE"
+            )
+        rid: str = str(_to_uuid(run_id))
+        completion = completion or self._read_completion(rid)
+        if completion is None:
+            return
+        run = run or self._read_run(rid)
+        if run is None:
+            raise DatabaseCorruptedRecordError(
+                str(self._run_path(rid) / self._RUN_FILE),
+                "the run has a completion but no run record",
+            ) from DatabaseRunNotFoundError(rid)
+
+        # The archive file is created here, by the first run that is archived
+        if self._archive is None:
+            self._archive = SQLiteDatabase(self._archive_path)
+        self._archive.save_run(
+            run, self._read_events(rid), self._read_metrics(rid), completion
+        )
+        with suppress(FileNotFoundError):
+            shutil.rmtree(str(self._run_path(rid)))
+        with suppress(FileNotFoundError):
+            (self.path / self._TIME_INDEX / self._hour(run.time_utc) / rid).unlink()
+        oh.log_debug(f"Text file database archived run {rid}")
+
+    def _lookup(
+        self,
+        run_id: Union[UUID, str],
+        from_archive: Callable[[SQLiteDatabase], T],
+        from_files: Callable[[], T],
+    ) -> T:
+        """The archive's answer, else the files'. A run is archived whole, so an
+        answer from the archive is the final one. If the archive is set to ``read``,
+        a run found in the files is archived. A failure to do that is logged and not
+        raised, so that it does not lose what the read found."""
+        archive = self._open_archive()
+        if archive is not None:
+            answer = from_archive(archive)
+            if answer is not None and answer != []:
+                return answer
+
+        answer = from_files()
+        if self._archive_on_read and answer is not None and answer != []:
+            try:
+                self.archive_run(
+                    run_id,
+                    run=answer if isinstance(answer, Run) else None,
+                    completion=answer if isinstance(answer, Completion) else None,
+                )
+            except Exception as e:
+                oh.log_error(
+                    f"Text file database could not archive run {run_id}: {e}",
+                    exc_info=True,
+                )
+        return answer
 
     def get_run(self, run_id: Union[UUID, str]) -> Optional[Run]:
+        return self._lookup(
+            run_id,
+            lambda archive: archive.get_run(run_id),
+            lambda: self._read_run(run_id),
+        )
+
+    def get_runs(
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> List[Run]:
+        runs: List[Run] = []
+        for run_id in self._indexed_run_ids(start, end):
+            # None when a process died between making the directory and run.json
+            run: Optional[Run] = self._read_run(run_id)
+            if run is None:
+                continue
+            if start is not None and run.time_utc < start:
+                continue
+            if end is not None and run.time_utc > end:
+                continue
+            if application is not None and run.application != application:
+                continue
+            if test is not None and run.test != test:
+                continue
+            runs.append(run)
+
+        # Archived runs have no files. A run in both places is on its way to the
+        # archive, and the archive's record is the one kept.
+        archive = self._open_archive()
+        if archive is not None:
+            archived = archive.get_runs(
+                start=start, end=end, application=application, test=test
+            )
+            known = {str(run.run_id) for run in archived}
+            runs = archived + [run for run in runs if str(run.run_id) not in known]
+
+        # Run ids are not required to be UUID v7, so the names cannot give the order
+        runs.sort(key=lambda r: (r.time_utc, str(r.run_id)), reverse=True)
+        oh.log_debug(
+            f"Text file database at {self.path} returned {len(runs)} runs "
+            f"(start={start}, end={end}, application={application!r}, "
+            f"test={test!r})"
+        )
+        return runs
+
+    def get_event(
+        self,
+        run_id: Union[UUID, str],
+        name: Union[EventName, str],
+        state: Union[EventState, str],
+    ) -> Optional[Event]:
+        return self._lookup(
+            run_id,
+            lambda archive: archive.get_event(run_id, name, state),
+            lambda: self._read_event(run_id, name, state),
+        )
+
+    def get_events(self, run_id: Union[UUID, str]) -> List[Event]:
+        return self._lookup(
+            run_id,
+            lambda archive: archive.get_events(run_id),
+            lambda: self._read_events(run_id),
+        )
+
+    def get_metrics(self, run_id: Union[UUID, str]) -> Optional[Metrics]:
+        return self._lookup(
+            run_id,
+            lambda archive: archive.get_metrics(run_id),
+            lambda: self._read_metrics(run_id),
+        )
+
+    def get_completion(self, run_id: Union[UUID, str]) -> Optional[Completion]:
+        return self._lookup(
+            run_id,
+            lambda archive: archive.get_completion(run_id),
+            lambda: self._read_completion(run_id),
+        )
+
+    # ------------------------------------------------------------- file reads
+
+    @staticmethod
+    def _list_names(path: Path) -> List[str]:
+        try:
+            return [entry.name for entry in path.iterdir()]
+        except FileNotFoundError:
+            return []
+
+    def _read_run(self, run_id: Union[UUID, str]) -> Optional[Run]:
         rid: str = str(_to_uuid(run_id))
         return self._load(
             self._run_path(rid).joinpath(self._RUN_FILE),
@@ -329,52 +499,29 @@ class TextFileDatabase(DatabaseBackend):
             ),
         )
 
-    def get_runs(
+    def _indexed_run_ids(
         self,
-        start: Optional[datetime] = None,
-        end: Optional[datetime] = None,
-        limit: Optional[int] = None,
-        application: Optional[str] = None,
-        test: Optional[str] = None,
-    ) -> List[Run]:
-        runs: List[Run] = []
-        try:
-            candidates = self._indexed_run_names(start, end)
-        except OSError as error:
-            oh.log_error(
-                f"Text file database could not read the time index at {self.path}: {error}"
-            )
-            candidates = None
-        run_ids = (
-            self._scan_run_ids() if candidates is None else self._run_ids(candidates)
-        )
-        for run_id in run_ids:
-            # None when a process died between making the directory and run.json
-            run: Optional[Run] = self.get_run(run_id)
-            if run is None:
+        start: Optional[datetime],
+        end: Optional[datetime],
+    ) -> List[UUID]:
+        """The ids of the runs in the time index, in the hours from start to end."""
+        first = self._hour(start) if start is not None else None
+        last = self._hour(end) if end is not None else None
+        time_root = self.path / self._TIME_INDEX
+        run_ids: List[UUID] = []
+        for hour in self._list_names(time_root):
+            if first is not None and hour < first:
                 continue
-            if start is not None and run.time_utc < start:
+            if last is not None and hour > last:
                 continue
-            if end is not None and run.time_utc > end:
-                continue
-            if application is not None and run.application != application:
-                continue
-            if test is not None and run.test != test:
-                continue
-            runs.append(run)
+            for name in self._list_names(time_root / hour):
+                try:
+                    run_ids.append(UUID(name))
+                except ValueError:
+                    continue
+        return run_ids
 
-        # Run ids are not required to be UUID v7, so the names cannot give the order
-        runs.sort(key=lambda r: (r.time_utc, str(r.run_id)), reverse=True)
-        if limit is not None:
-            runs = runs[:limit]
-        oh.log_debug(
-            f"Text file database at {self.path} returned {len(runs)} runs "
-            f"(start={start}, end={end}, application={application!r}, "
-            f"test={test!r}, limit={limit})"
-        )
-        return runs
-
-    def get_event(
+    def _read_event(
         self,
         run_id: Union[UUID, str],
         name: Union[EventName, str],
@@ -394,14 +541,7 @@ class TextFileDatabase(DatabaseBackend):
             ),
         )
 
-    @staticmethod
-    def _list_names(path: Path) -> List[str]:
-        try:
-            return [entry.name for entry in path.iterdir()]
-        except FileNotFoundError:
-            return []
-
-    def get_events(self, run_id: Union[UUID, str]) -> List[Event]:
+    def _read_events(self, run_id: Union[UUID, str]) -> List[Event]:
         run_uuid = _to_uuid(run_id)
         event_root = self._run_path(str(run_uuid)).joinpath(self._EVENTS_DIR)
         events: List[Event] = []
@@ -413,7 +553,7 @@ class TextFileDatabase(DatabaseBackend):
                 state = self._EVENT_FILES.get(filename)
                 if state is None:
                     continue
-                event = self.get_event(run_uuid, name, state)
+                event = self._read_event(run_uuid, name, state)
                 if event is not None:
                     events.append(event)
         oh.log_debug(
@@ -421,14 +561,14 @@ class TextFileDatabase(DatabaseBackend):
         )
         return sort_events(events)
 
-    def get_metrics(self, run_id: Union[UUID, str]) -> Optional[Metrics]:
+    def _read_metrics(self, run_id: Union[UUID, str]) -> Optional[Metrics]:
         rid: str = str(_to_uuid(run_id))
         return self._load(
             self._run_path(rid).joinpath(self._METRICS_FILE),
             lambda r: Metrics(rid, r["metrics"], time_utc=r["time_utc"]),
         )
 
-    def get_completion(self, run_id: Union[UUID, str]) -> Optional[Completion]:
+    def _read_completion(self, run_id: Union[UUID, str]) -> Optional[Completion]:
         rid: str = str(_to_uuid(run_id))
         return self._load(
             self._run_path(rid).joinpath(self._COMPLETION_FILE),

@@ -195,9 +195,14 @@ FROM completions;
 
     # ------------------------------------------------------------------ setup
 
-    def __init__(self):
-        # The config requires this setting whenever the backend is enabled
-        self.path: Path = Path(get_config().db_sqlite_path)
+    def __init__(self, path: Optional[Union[Path, str]] = None):
+        # Without a path, the config setting is used. The config requires it
+        # whenever the backend is enabled.
+        if path is None:
+            path = get_config().db_sqlite_path
+        if path is None:
+            raise ValueError("the SQLite database path is not set")
+        self.path: Path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
         self._initialize()
@@ -206,7 +211,13 @@ FROM completions;
         )
 
     def _initialize(self) -> None:
+        # The write lock is not taken for a database that is set up already
+        if self._fetch("PRAGMA user_version", ())[0][0] != self.SQLITE_SCHEMA_VERSION:
+            self._create_schema()
+
+    def _create_schema(self) -> None:
         with self._transaction() as conn:
+            # Read again under the lock: another process may have set it up since
             version: int = conn.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
                 # commit the open transaction
@@ -290,41 +301,103 @@ FROM completions;
 
     # ----------------------------------------------------------------- writes
 
-    def log_run(self, run: Run) -> None:
-        record: dict = run.as_dict()
+    _INSERT_RUN: str = (
+        f"INSERT INTO runs (run_id, time_utc, {', '.join(_RUN_FIELDS)}) "
+        f"VALUES (?, ?{', ?' * len(_RUN_FIELDS)})"
+    )
+    _INSERT_EVENT: str = (
+        "INSERT INTO events (run_id, name, state, time_utc, details) "
+        "VALUES (?, ?, ?, ?, ?)"
+    )
+    _INSERT_METRICS: str = (
+        "INSERT INTO metrics (run_id, time_utc, metrics) VALUES (?, ?, ?)"
+    )
+    _INSERT_COMPLETION: str = (
+        "INSERT INTO completions (run_id, time_utc, final_state, job_id, exit_code) "
+        "VALUES (?, ?, ?, ?, ?)"
+    )
 
+    @classmethod
+    def _run_values(cls, run: Run) -> tuple:
+        record: dict = run.as_dict()
+        return (
+            _blob(run.run_id),
+            _to_micros(run.time_utc),
+            *(record[field] for field in cls._RUN_FIELDS),
+        )
+
+    @staticmethod
+    def _event_values(event: Event) -> tuple:
+        record: dict = event.as_dict()
+        return (
+            _blob(event.run_id),
+            record["name"],
+            record["state"],
+            _to_micros(event.time_utc),
+            None if record["details"] is None else json.dumps(record["details"]),
+        )
+
+    @staticmethod
+    def _metrics_values(metrics: Metrics) -> tuple:
+        return (
+            _blob(metrics.run_id),
+            _to_micros(metrics.time_utc),
+            json.dumps(metrics.as_dict()["metrics"]),
+        )
+
+    @staticmethod
+    def _completion_values(completion: Completion) -> tuple:
+        record: dict = completion.as_dict()
+        return (
+            _blob(completion.run_id),
+            _to_micros(completion.time_utc),
+            record["final_state"],
+            record["job_id"],
+            record["exit_code"],
+        )
+
+    def save_run(
+        self,
+        run: Run,
+        events: List[Event],
+        metrics: Optional[Metrics],
+        completion: Completion,
+    ) -> None:
+        """Store a whole run in one transaction. Records that are there already are
+        kept, so saving twice, or from two processes, is harmless."""
+        with self._transaction() as conn:
+            conn.execute(
+                self._INSERT_RUN.replace("INSERT", "INSERT OR IGNORE", 1),
+                self._run_values(run),
+            )
+            conn.executemany(
+                self._INSERT_EVENT.replace("INSERT", "INSERT OR IGNORE", 1),
+                [self._event_values(event) for event in events],
+            )
+            if metrics is not None:
+                conn.execute(
+                    self._INSERT_METRICS.replace("INSERT", "INSERT OR IGNORE", 1),
+                    self._metrics_values(metrics),
+                )
+            conn.execute(
+                self._INSERT_COMPLETION.replace("INSERT", "INSERT OR IGNORE", 1),
+                self._completion_values(completion),
+            )
+        oh.log_debug(f"SQLite database at {self.path} saved run {run.run_id}")
+
+    def log_run(self, run: Run) -> None:
         with self._transaction() as conn:
             self._insert(
-                conn,
-                f"INSERT INTO runs (run_id, time_utc, {', '.join(self._RUN_FIELDS)}) "
-                f"VALUES (?, ?{', ?' * len(self._RUN_FIELDS)})",
-                (
-                    _blob(run.run_id),
-                    _to_micros(run.time_utc),
-                    *(record[field] for field in self._RUN_FIELDS),
-                ),
-                run.as_json(),
-                "runs",
+                conn, self._INSERT_RUN, self._run_values(run), run.as_json(), "runs"
             )
         oh.log_debug(f"SQLite database at {self.path} stored run {run.run_id}")
 
     def log_event(self, event: Event) -> None:
-        record: dict = event.as_dict()
-
         with self._transaction() as conn:
             self._insert(
                 conn,
-                "INSERT INTO events (run_id, name, state, time_utc, details) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    _blob(event.run_id),
-                    record["name"],
-                    record["state"],
-                    _to_micros(event.time_utc),
-                    None
-                    if record["details"] is None
-                    else json.dumps(record["details"]),
-                ),
+                self._INSERT_EVENT,
+                self._event_values(event),
                 event.as_json(),
                 "events",
                 event.run_id,
@@ -335,17 +408,11 @@ FROM completions;
         )
 
     def log_metrics(self, metrics: Metrics) -> None:
-        record: dict = metrics.as_dict()
-
         with self._transaction() as conn:
             self._insert(
                 conn,
-                "INSERT INTO metrics (run_id, time_utc, metrics) VALUES (?, ?, ?)",
-                (
-                    _blob(metrics.run_id),
-                    _to_micros(metrics.time_utc),
-                    json.dumps(record["metrics"]),
-                ),
+                self._INSERT_METRICS,
+                self._metrics_values(metrics),
                 metrics.as_json(),
                 "metrics",
                 metrics.run_id,
@@ -355,21 +422,11 @@ FROM completions;
         )
 
     def log_completion(self, completion: Completion) -> None:
-        record: dict = completion.as_dict()
-
         with self._transaction() as conn:
             self._insert(
                 conn,
-                "INSERT INTO completions "
-                "(run_id, time_utc, final_state, job_id, exit_code) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    _blob(completion.run_id),
-                    _to_micros(completion.time_utc),
-                    record["final_state"],
-                    record["job_id"],
-                    record["exit_code"],
-                ),
+                self._INSERT_COMPLETION,
+                self._completion_values(completion),
                 completion.as_json(),
                 "completions",
                 completion.run_id,
@@ -403,7 +460,6 @@ FROM completions;
         self,
         start: Optional[datetime] = None,
         end: Optional[datetime] = None,
-        limit: Optional[int] = None,
         application: Optional[str] = None,
         test: Optional[str] = None,
     ) -> List[Run]:
@@ -426,15 +482,12 @@ FROM completions;
         if conditions:
             query += " WHERE " + " AND ".join(conditions)
         query += " ORDER BY time_utc DESC, run_id DESC"
-        if limit is not None:
-            query += " LIMIT ?"
-            params.append(limit)
 
         runs = [self._to_run(row) for row in self._fetch(query, tuple(params))]
         oh.log_debug(
             f"SQLite database at {self.path} returned {len(runs)} runs "
             f"(start={start}, end={end}, application={application!r}, "
-            f"test={test!r}, limit={limit})"
+            f"test={test!r})"
         )
         return runs
 
