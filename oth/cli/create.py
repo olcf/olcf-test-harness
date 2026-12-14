@@ -95,7 +95,9 @@ cp $WORK_DIR/* $RESULTS_DIR
 
 # {{max_submissions}} is how many more times this test may resubmit itself, as
 # given by othctl run --max-resubmit (-1 for no limit). Resubmitting is up to
-# the test, for example by running othctl run again with one less.
+# the test. To resubmit with the settings of this run and its build, uncomment:
+#{{resubmit_run}}
+# It does nothing when no resubmissions are left.
 """
 
 EXAMPLE_TEST_INPUT: str = """

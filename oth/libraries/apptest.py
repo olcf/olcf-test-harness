@@ -115,8 +115,6 @@ class subtest(base_apptest, AppTestLayout):
             if not get_config().reuse_build_from:
                 # Set a dummy value so that the test driver knows to update the value
                 get_config().set_config_override("reuse_build_from", "SETME")
-                # LEGACY: the submitted job reads this from the environment.
-                os.environ["OTHCTL_REUSE_BUILD_FROM"] = "SETME"
 
         # if reusing first build & OTHCTL_REUSE_BUILD_FROM not already set, set it
         if reuse_build_from_id:
@@ -132,8 +130,6 @@ class subtest(base_apptest, AppTestLayout):
                 return 1
             # if all checks pass, we're good to set it
             get_config().set_config_override("reuse_build_from", target_builddir_path)
-            # LEGACY: see the note above; the submitted job reads this from the environment.
-            os.environ["OTHCTL_REUSE_BUILD_FROM"] = target_builddir_path
             oh.log_info(f"Re-using build from test_id {reuse_build_from_id}, found in {target_builddir_path}.")
 
         # Imported here because the test driver itself creates subtests

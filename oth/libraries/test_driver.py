@@ -108,7 +108,7 @@ def run_actions(apptest,
         # The batch script gets the number of resubmissions still allowed as
         # {{max_submissions}}. -1 means no limit.
         max_resubmit = actions['max_resubmit']
-        mymachine.test_config.harness_parameters = {"max_submissions": str(max_resubmit)}
+        mymachine.set_max_submissions(max_resubmit)
 
         # Create the batch script
         make_batch_script_status = mymachine.make_batch_script()
@@ -294,8 +294,6 @@ def run_test(app,
             elif get_config().reuse_build_from:
                 # otherwise, update this setting to the current build directory
                 get_config().set_config_override("reuse_build_from", build_dir)
-                # LEGACY: the submitted job reads this from the environment.
-                os.environ['OTHCTL_REUSE_BUILD_FROM'] = build_dir
 
             # Update environment with the paths to test directories
             apptest_env_vars = {

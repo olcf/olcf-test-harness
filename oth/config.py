@@ -68,6 +68,8 @@ class OthctlRuntimeConfig:
         }
         merged.update(self._overrides)
         self._values: Dict[str, str] = merged
+        # Every setting that was read, with the default when none was given
+        self._resolved: Dict[str, str] = {}
 
         self._load(merged)
 
@@ -101,7 +103,10 @@ class OthctlRuntimeConfig:
 
     def _load(self, env: Mapping[str, str]) -> None:
         def get(name: str, **kw) -> Optional[str]:
-            return get_from_environ(name, environ=env, **kw)
+            value = get_from_environ(name, environ=env, **kw)
+            if value is not None:
+                self._resolved[name] = value
+            return value
 
         self.machine_type = get("OTHCTL_MACHINE_TYPE", default="linux_x86_64")
         self.scheduler_type = get("OTHCTL_SCHEDULER_TYPE")
@@ -209,6 +214,12 @@ class OthctlRuntimeConfig:
         self.influxdb_disable = get(
             "OTHCTL_INFLUXDB_DISABLE", default="0", regex=r"^[0-1]$"
         )
+
+    @property
+    def settings(self) -> Dict[str, str]:
+        """Every setting given by the environment, the config file or an override,
+        and every setting that has a default, with the value in effect."""
+        return {**self._values, **self._resolved}
 
     def _in_tests_directory(self, name: str) -> Optional[str]:
         return str(Path(self.path_to_tests, name)) if self.path_to_tests else None

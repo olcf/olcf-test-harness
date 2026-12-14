@@ -1,52 +1,99 @@
 """The shell text that lets a batch job run the harness's job commands.
 
 A job has to find the same interpreter, the same ``oth`` package and the same
-databases as the harness that submitted it. It needs nothing else from the
-harness: the run's scheduler and paths are in the database. So the config file
-is turned off and the settings that the job commands use are spelled out, because
-they may have come from the environment or an override and not from the file.
-Nothing depends on what the scheduler exports to the job. The text contains no
+settings as the harness that submitted it. The settings are saved to the run
+archive as a config file, ``.oth.ini``, which the job loads, so the text of a
+command stays short. The user may export other ``OTHCTL_`` variables in the
+job, and they take precedence over the file. The command text contains no
 backslashes, because the legacy templates substitute it with ``re.sub``.
 """
 
+import os
 import shlex
 import sys
 from pathlib import Path
 from typing import Dict, Optional
 
-from oth.config import OthctlRuntimeConfig, get_config
+from oth.config import ENV_PREFIX, OthctlRuntimeConfig, get_config
 
 
 def _absolute(path: Optional[str]) -> Optional[str]:
     return None if path is None else str(Path(path).absolute())
 
 
-def command_prefix(cfg: Optional[OthctlRuntimeConfig] = None) -> str:
-    """Environment assignments and the interpreter, ready for ``-m module``."""
+def command_prefix(config_file: Path, cfg: Optional[OthctlRuntimeConfig] = None) -> str:
+    """Environment assignments and the interpreter, ready for ``-m module``.
+
+    The job loads the settings that ``write_config_file`` saved. Only the machine
+    name cannot come from that file, because the config reads it first.
+    """
     cfg = cfg or get_config()
-    settings: Dict[str, Optional[str]] = {
-        # The job does not read a config file, so it cannot pick up another one
-        "OTHCTL_USE_CONFIG_FILE": "0",
-        "OTHCTL_DB_SQLITE_ENABLE": str(cfg.db_sqlite_enable),
-        "OTHCTL_DB_SQLITE_PATH": _absolute(cfg.db_sqlite_path),
-        "OTHCTL_DB_TF_ENABLE": str(cfg.db_tf_enable),
-        "OTHCTL_DB_TF_PATH": _absolute(cfg.db_tf_path),
-        "OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE": str(cfg.db_tf_sqlite_archive_enable),
-        "OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN": str(cfg.db_tf_sqlite_archive_when),
-        # The job logs like the harness. Its log file is the run's own.
-        "OTHCTL_LOG_LEVEL": cfg.log_level,
-        "OTHCTL_CONSOLE_LOG_LEVEL": cfg.console_log_level,
-        "OTHCTL_FILE_LOG_LEVEL": cfg.file_log_level,
+    return " ".join(
+        [
+            # The harness directory holds the oth package; keep any existing path
+            f"PYTHONPATH={shlex.quote(str(cfg.harness_dir))}${{PYTHONPATH:+:$PYTHONPATH}}",
+            f"OTHCTL_MACHINE={shlex.quote(cfg.machine_name)}",
+            "OTHCTL_USE_CONFIG_FILE=1",
+            f"OTHCTL_CONFIG_FILE={shlex.quote(str(config_file))}",
+            shlex.quote(sys.executable),
+        ]
+    )
+
+
+# Settings that locate the config file, are the job's own or are given to it separately
+_NOT_IN_FILE = (
+    "OTHCTL_CONFIG_FILE",
+    "OTHCTL_USE_CONFIG_FILE",
+    "OTHCTL_MACHINE",
+    "OTHCTL_LOG_FILE",  # the log file of a job is the run's own
+)
+_PATH_SETTINGS = (
+    "OTHCTL_DB_SQLITE_PATH",
+    "OTHCTL_DB_TF_PATH",
+    "OTHCTL_PATH_TO_TESTS",
+    "OTHCTL_PATH_TO_RUN_ARCHIVE",
+    "OTHCTL_PATH_TO_SSPACE",
+)
+CONFIG_FILENAME = ".oth.ini"
+
+
+def write_config_file(path_to_run: str, cfg: Optional[OthctlRuntimeConfig] = None) -> Path:
+    """Write every ``OTHCTL_`` setting of the harness to the run archive, as a
+    config file that a job can load with ``OTHCTL_CONFIG_FILE``.
+
+    The settings are the ones in effect, whether they came from the environment,
+    a config file or an override, passwords and tokens included. Paths are made
+    absolute. The file is created readable by its owner only and never by anyone
+    else, not even briefly, because it holds secrets.
+    """
+    cfg = cfg or get_config()
+    settings = {
+        name: value
+        for name, value in cfg.settings.items()
+        if name.startswith("OTHCTL_")
+        and name not in _NOT_IN_FILE
     }
-    # A disabled backend has no path, and unset levels fall back to the defaults
-    settings = {name: value for name, value in settings.items() if value is not None}
-    parts = [
-        # The harness directory holds the oth package; keep any existing path
-        f"PYTHONPATH={shlex.quote(str(cfg.harness_dir))}${{PYTHONPATH:+:$PYTHONPATH}}"
+    for name in _PATH_SETTINGS:
+        if name in settings:
+            settings[name] = _absolute(settings[name])
+
+    lines = ["[oth]"]
+    lines += [
+        f"{name[len(ENV_PREFIX):].lower()} = {value}"
+        for name, value in sorted(settings.items())
     ]
-    parts += [f"{name}={shlex.quote(str(value))}" for name, value in settings.items()]
-    parts.append(shlex.quote(sys.executable))
-    return " ".join(parts)
+    Path(path_to_run).mkdir(parents=True, exist_ok=True)
+    path = Path(path_to_run, CONFIG_FILENAME)
+    # A file left by an earlier call is read-only, so replace it. The mode is
+    # given at creation so that the secrets are never readable by others.
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+    with os.fdopen(descriptor, "w") as config_file:
+        config_file.write("\n".join(lines) + "\n")
+    return path
 
 
 def event_command(
@@ -103,3 +150,22 @@ def check_run_command(
         f" --path-to-test {shlex.quote(path_to_test)}"
         f" --path-to-run {shlex.quote(path_to_run)}"
     )
+
+
+def resubmit_run_command(
+    prefix: str,
+    application: str,
+    test: str,
+    max_resubmit: int,
+    path_to_build: Optional[str] = None,
+) -> str:
+    """The command that resubmits the test. With ``path_to_build`` the new run
+    reuses that build, otherwise it makes its own."""
+    command = (
+        f"{prefix} -m oth.job.resubmit"
+        f" --application {shlex.quote(application)} --test {shlex.quote(test)}"
+        f" --max-resubmit {max_resubmit}"
+    )
+    if path_to_build is not None:
+        command += f" --path-to-build {shlex.quote(path_to_build)}"
+    return command
