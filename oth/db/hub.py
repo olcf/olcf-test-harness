@@ -83,7 +83,7 @@ class DBHub:
             return
         try:
             submit = self.get_event(
-                event.run_id, EventName.SUBMIT, EventState.COMPLETED
+                event.run_id, EventName.SUBMIT, EventState.SUCCESSFUL
             )
             completion = completion_of(event, final_state, submit)
         except (TypeError, ValueError) as e:

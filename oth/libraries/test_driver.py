@@ -93,7 +93,7 @@ def run_actions(apptest,
             pass
 
         log_event(Event(run_id, EventName.BUILD,
-                           EventState.COMPLETED if build_exit_value == 0 else EventState.FAILED))
+                           EventState.SUCCESSFUL if build_exit_value == 0 else EventState.FAILED))
     #-----------------------------------------------------
     # In this section we submit the job.                 -
     #                                                    -
@@ -134,7 +134,7 @@ def run_actions(apptest,
             # The details of a successful submission holds the job id
             try:
                 log_event(Event(run_id, EventName.SUBMIT,
-                                   EventState.COMPLETED if submit_exit_value == 0 else EventState.FAILED,
+                                   EventState.SUCCESSFUL if submit_exit_value == 0 else EventState.FAILED,
                                    details={"job_id": job_id} if submit_exit_value == 0 else None))
             except ValueError as e:
                 oh.log_error(f"The submission is not logged to the database: {e}")
@@ -159,7 +159,7 @@ def run_actions(apptest,
                 log_event(Event(run_id, EventName.EXECUTE, EventState.FAILED))
                 raise
             log_event(Event(run_id, EventName.EXECUTE,
-                               EventState.COMPLETED if run_exit_value == 0 else EventState.FAILED))
+                               EventState.SUCCESSFUL if run_exit_value == 0 else EventState.FAILED))
 
     #-----------------------------------------------------
     # In this section we check the the results.          -

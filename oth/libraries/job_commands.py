@@ -120,22 +120,17 @@ def log_execute_end(run_id: str, prefix: str, path_to_run: str) -> str:
     """A bash function that logs the end of the execution, followed by a call to
     it, so that the template supplies the exit code: ``{{ log_execute_end }} $rc``.
 
-    The state follows the exit code. Without an argument the exit status of the
-    previous command is used, which is saved before the function is defined
-    because defining it resets ``$?``. A code that is not a number is a failure.
+    The state follows the exit code, which the event command decides. Without an
+    argument the exit status of the previous command is used, which is saved before
+    the function is defined because defining it resets ``$?``.
     """
     return "\n".join(
         [
             "__log_execute_previous_status=$?",
             "__log_execute_end() {",
-            """    local rc="${1:-$__log_execute_previous_status}" state=COMPLETED details='{"exit_code": null}'""",
-            '    case "$rc" in',
-            "        *[!0-9]*) state=FAILED ;;",
-            """        *) details='{"exit_code": '"$rc"'}'; [ "$rc" -eq 0 ] || state=FAILED ;;""",
-            "    esac",
             f"    {prefix} -m oth.job.event --run-id {run_id} --name EXECUTE"
-            f""" --state "$state" --details "$details"{_run_archive_option(path_to_run)}"""
-            " || true",
+            ' --exit-code "${1:-$__log_execute_previous_status}"'
+            f"{_run_archive_option(path_to_run)} || true",
             "}",
             "__log_execute_end",
         ]

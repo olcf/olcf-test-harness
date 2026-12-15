@@ -10,7 +10,7 @@ from .checkout import checkout
 from .create import create
 from .info import info
 from .run import run
-from .status import duration, status
+from .status import duration, interval, status
 from .update import update
 
 # The settings each subcommand needs besides the database
@@ -235,7 +235,7 @@ def main() -> None:
     status_parser.add_argument(
         "--not-complete",
         action="store_true",
-        help="show only unfinished runs (not COMPLETED)",
+        help="show only unfinished runs",
     )
     status_parser.add_argument(
         "--not-ok",
@@ -248,6 +248,16 @@ def main() -> None:
         default=50,
         type=int,
         help="show at most this many runs, newest first",
+    )
+    status_parser.add_argument(
+        "-w",
+        "--watch",
+        nargs="?",
+        const=5.0,
+        default=None,
+        type=interval,
+        metavar="SECONDS",
+        help="refresh the table until interrupted, every SECONDS (5 if not given)",
     )
 
     # update subparser

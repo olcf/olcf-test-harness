@@ -25,7 +25,7 @@ def update(args: ap.Namespace) -> None:
     failed = 0
     for run in runs:
         events = db.get_events(run.run_id)
-        _, finished = run_status(events)
+        _, finished = run_status(events, db.get_completion(run.run_id))
         scheduler_job_id = job_id(events)
         # Local runs have no job, and finished runs have nothing left to learn
         if finished or not scheduler_job_id or not run.scheduler:

@@ -168,7 +168,8 @@ def check_apptest(apptest) -> int:
         Event(
             run_id,
             EventName.CHECK,
-            EventState.COMPLETED if exit_value == 0 else EventState.FAILED,
+            EventState.SUCCESSFUL if exit_value == 0 else EventState.FAILED,
+            details={"exit_code": exit_value},
         )
     )
     return exit_value

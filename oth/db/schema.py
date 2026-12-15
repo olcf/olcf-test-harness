@@ -223,7 +223,7 @@ class EventName(Enum):
 
 class EventState(Enum):
     STARTED = "STARTED"
-    COMPLETED = "COMPLETED"
+    SUCCESSFUL = "SUCCESSFUL"
     FAILED = "FAILED"
 
 

@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS events (
         name IN ('BUILD', 'SUBMIT', 'EXECUTE', 'CHECK')
     ),
     state       TEXT NOT NULL CHECK (
-        state IN ('STARTED', 'COMPLETED', 'FAILED')
+        state IN ('STARTED', 'SUCCESSFUL', 'FAILED')
     ),
     time_utc INTEGER NOT NULL,
     details     TEXT CHECK (

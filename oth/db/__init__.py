@@ -1,6 +1,6 @@
 from typing import Optional
 
-from .helpers import job_id, run_status
+from .helpers import job_id, run_status, run_time
 from .hub import DBHub
 from .schema import Completion, Event, EventName, EventState, FinalState, Metrics, Run
 
@@ -35,5 +35,6 @@ __all__ = [
     "get_db_hub",
     "job_id",
     "run_status",
+    "run_time",
     "set_db_hub",
 ]
