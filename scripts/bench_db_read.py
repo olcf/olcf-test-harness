@@ -31,6 +31,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
+from uuid import UUID
 
 from oth.db import (
     Completion,
@@ -164,7 +165,7 @@ def read(args: argparse.Namespace) -> int:
 
     # Point reads take a different random run each call, so the same file is not
     # read twice in a row.
-    def pick() -> object:
+    def pick() -> UUID:
         return sample[rng.randrange(len(sample))]
 
     queries: List[Tuple[str, Callable[[], object]]] = [
