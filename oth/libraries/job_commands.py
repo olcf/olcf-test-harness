@@ -12,13 +12,9 @@ import os
 import shlex
 import sys
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Optional
 
 from oth.config import ENV_PREFIX, OthctlRuntimeConfig, get_config
-
-
-def _absolute(path: Optional[str]) -> Optional[str]:
-    return None if path is None else str(Path(path).absolute())
 
 
 def command_prefix(config_file: Path, cfg: Optional[OthctlRuntimeConfig] = None) -> str:
@@ -32,7 +28,7 @@ def command_prefix(config_file: Path, cfg: Optional[OthctlRuntimeConfig] = None)
         [
             # The harness directory holds the oth package; keep any existing path
             f"PYTHONPATH={shlex.quote(str(cfg.harness_dir))}${{PYTHONPATH:+:$PYTHONPATH}}",
-            f"OTHCTL_MACHINE={shlex.quote(cfg.machine_name)}",
+            f"OTHCTL_MACHINE={shlex.quote(str(cfg.machine_name))}",
             "OTHCTL_USE_CONFIG_FILE=1",
             f"OTHCTL_CONFIG_FILE={shlex.quote(str(config_file))}",
             shlex.quote(sys.executable),
@@ -57,7 +53,9 @@ _PATH_SETTINGS = (
 CONFIG_FILENAME = ".oth.ini"
 
 
-def write_config_file(path_to_run: str, cfg: Optional[OthctlRuntimeConfig] = None) -> Path:
+def write_config_file(
+    path_to_run: str, cfg: Optional[OthctlRuntimeConfig] = None
+) -> Path:
     """Write every ``OTHCTL_`` setting of the harness to the run archive, as a
     config file that a job can load with ``OTHCTL_CONFIG_FILE``.
 
@@ -70,16 +68,15 @@ def write_config_file(path_to_run: str, cfg: Optional[OthctlRuntimeConfig] = Non
     settings = {
         name: value
         for name, value in cfg.settings.items()
-        if name.startswith("OTHCTL_")
-        and name not in _NOT_IN_FILE
+        if name.startswith("OTHCTL_") and name not in _NOT_IN_FILE
     }
     for name in _PATH_SETTINGS:
         if name in settings:
-            settings[name] = _absolute(settings[name])
+            settings[name] = str(Path(settings[name]).absolute())
 
     lines = ["[oth]"]
     lines += [
-        f"{name[len(ENV_PREFIX):].lower()} = {value}"
+        f"{name[len(ENV_PREFIX) :].lower()} = {value}"
         for name, value in sorted(settings.items())
     ]
     Path(path_to_run).mkdir(parents=True, exist_ok=True)
@@ -104,7 +101,9 @@ def event_command(
     path_to_run: str,
 ) -> str:
     """The command that logs an event and writes its file to the run archive."""
-    command = f"{prefix} -m oth.job.event --run-id {run_id} --name {name} --state {state}"
+    command = (
+        f"{prefix} -m oth.job.event --run-id {run_id} --name {name} --state {state}"
+    )
     return command + _run_archive_option(path_to_run)
 
 
@@ -128,9 +127,11 @@ def log_execute_end(run_id: str, prefix: str, path_to_run: str) -> str:
         [
             "__log_execute_previous_status=$?",
             "__log_execute_end() {",
-            f"    {prefix} -m oth.job.event --run-id {run_id} --name EXECUTE"
-            ' --exit-code "${1:-$__log_execute_previous_status}"'
-            f"{_run_archive_option(path_to_run)} || true",
+            (
+                f"    {prefix} -m oth.job.event --run-id {run_id} --name EXECUTE"
+                ' --exit-code "${1:-$__log_execute_previous_status}"'
+                f"{_run_archive_option(path_to_run)} || true"
+            ),
             "}",
             "__log_execute_end",
         ]

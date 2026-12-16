@@ -130,7 +130,7 @@ def main() -> None:
     checkout_parser.add_argument(
         "-i",
         "--input-file",
-        default="rgt.input",
+        default="oth.input",
         type=str,
         required=False,
         help="input file",
@@ -166,7 +166,7 @@ def main() -> None:
     run_parser.add_argument(
         "-i",
         "--input-file",
-        default="rgt.input",
+        default="oth.input",
         type=str,
         required=False,
         help="input file",

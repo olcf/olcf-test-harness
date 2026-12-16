@@ -28,16 +28,10 @@ class GitCloneStatus(IntEnum):
 class GitRepository(BaseRepository):
     executable: str = "git"
 
-    @classmethod
-    def get_application_parent_directory_from_env(cls) -> str:
-        apd = get_config().git_app_parent_dir
-        if not apd:
-            raise ValueError("variable OTHCTL_GIT_APP_PARENT_DIR is not set")
-        return str(apd)
-
-    @classmethod
-    def get_repository_branch_from_env(cls) -> Optional[str]:
-        return get_config().git_reps_branch
+    def __init__(
+        self, application: str, url: Optional[str] = None, branch: Optional[str] = None
+    ):
+        super().__init__(application, url, branch or get_config().git_reps_branch)
 
     def _check_for_existing_clone(self, path: Path) -> GitCloneStatus:
         repo_status: GitCloneStatus = GitCloneStatus.NOT_CLONED
@@ -70,11 +64,11 @@ class GitRepository(BaseRepository):
 
         return repo_status
 
-    def _build_repository_url_from_env(self) -> str:
-        machine_name: str = str(get_config().git_machine_name)
-        parent_dir: str = (
-            self.get_application_parent_directory_from_env() + "/" + machine_name
-        )
+    def _build_repository_url(self) -> str:
+        app_parent_dir = get_config().git_app_parent_dir
+        if not app_parent_dir:
+            raise ValueError("variable OTHCTL_GIT_APP_PARENT_DIR is not set")
+        parent_dir: str = f"{app_parent_dir}/{get_config().git_machine_name}"
 
         data_transfer_protocol: str = str(get_config().git_data_transfer_protocol)
 

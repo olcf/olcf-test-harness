@@ -1,5 +1,5 @@
-#from enum import Enum
-class Enum: pass
+from enum import Enum
+
 
 class RgtState(Enum):
     ALL_TASKS_COMPLETED = 1

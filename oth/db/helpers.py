@@ -4,12 +4,13 @@ from datetime import datetime, timedelta
 from typing import Optional, Sequence, Tuple
 
 from .schema import Completion, Event, EventName, EventState, FinalState
+
 _ACTIVITY = {
     (EventName.BUILD, EventState.STARTED): "BUILDING",
     (EventName.BUILD, EventState.SUCCESSFUL): "BUILT",
     (EventName.SUBMIT, EventState.STARTED): "SUBMITTING",
     (EventName.SUBMIT, EventState.SUCCESSFUL): "SUBMITTED",
-    (EventName.EXECUTE, EventState.STARTED): "RUNNING",
+    (EventName.EXECUTE, EventState.STARTED): "EXECUTING",
     (EventName.EXECUTE, EventState.SUCCESSFUL): "EXECUTED",
     (EventName.CHECK, EventState.STARTED): "CHECKING",
 }
@@ -22,17 +23,20 @@ def run_status(
 
     The completion, when there is one, is the record of how the run ended and
     decides the status. Without it the status is derived from the events, which
-    must be in the order they occurred. A failed event takes precedence over a
-    successful check. Either marks the run as finished.
+    must be in the order they occurred. The check decides when it has ended, with
+    a successful or a failed event. Otherwise the first failed event decides.
+    Either marks the run as finished.
     """
     if completion is not None:
         return completion.final_state.value, True
 
-    states = [s for s in map(final_state_of, events) if s is not None]
-    failed = [s for s in states if s is not FinalState.SUCCESSFUL]
-    ended = (failed or states or [None])[0]
-    if ended is not None:
-        return ended.value, True
+    ended = [(e.name, final_state_of(e)) for e in events]
+    states = [(name, s) for name, s in ended if s is not None]
+    deciding = [s for name, s in states if name is EventName.CHECK] or [
+        s for _, s in states
+    ]
+    if deciding:
+        return deciding[0].value, True
 
     if not events:
         return "CREATED", False
@@ -52,9 +56,9 @@ def run_time(events: Sequence[Event], now: datetime) -> Optional[timedelta]:
     for event in events:
         if event.name is EventName.EXECUTE and event.state is EventState.STARTED:
             start = event.time_utc
-        elif event.name is EventName.CHECK and event.state is not EventState.STARTED:
-            end = event.time_utc
-        elif event.name is EventName.EXECUTE and event.state is EventState.FAILED:
+        elif (
+            event.name is EventName.CHECK and event.state is not EventState.STARTED
+        ) or (event.name is EventName.EXECUTE and event.state is EventState.FAILED):
             end = event.time_utc
     if start is None:
         return None
@@ -101,4 +105,3 @@ def completion_of(
         job_id=None if submit is None else job_id([submit]),
         exit_code=exit_code if isinstance(exit_code, int) else None,
     )
-

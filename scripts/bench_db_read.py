@@ -4,7 +4,7 @@
 Populates a database with runs spread over a time window, several applications
 and several tests, then times each read the harness makes: get_run, get_events,
 get_metrics, get_completion and get_runs with and without a time range, application/test
-filters and a limit. Every query is repeated, and the report gives p50, p95 and
+filters. Every query is repeated, and the report gives p50, p95 and
 mean latency plus the number of rows returned.
 
 Backends are those of scripts.bench_db_write: sqlite (--path is a file), text_file
@@ -41,11 +41,11 @@ from oth.db import (
     Metrics,
     Run,
 )
-from scripts.bench_db_write import BACKENDS, wipe_all
+from scripts.bench_db_write import BACKENDS, LOG_LEVELS, Backend, wipe_all
 
 APPLICATIONS: Tuple[str, ...] = ("alpha", "bravo", "charlie", "delta")
 TESTS: Tuple[str, ...] = ("build", "smoke", "scaling", "regression", "io")
-STATES: Tuple[EventState, ...] = (EventState.STARTED, EventState.COMPLETED)
+STATES: Tuple[EventState, ...] = (EventState.STARTED, EventState.SUCCESSFUL)
 SEED: int = 12345
 
 
@@ -173,7 +173,6 @@ def read(args: argparse.Namespace) -> int:
         ("get_metrics", lambda: db.get_metrics(pick())),
         ("get_completion", lambda: db.get_completion(pick())),
         ("get_runs  all", lambda: db.get_runs()),
-        ("get_runs  limit 10", lambda: db.get_runs(limit=10)),
         (
             "get_runs  last 1 h",
             lambda: db.get_runs(start=newest - timedelta(hours=1)),
@@ -190,16 +189,8 @@ def read(args: argparse.Namespace) -> int:
             ),
         ),
         (
-            "get_runs  last 1 d, limit 10",
-            lambda: db.get_runs(start=newest - timedelta(days=1), limit=10),
-        ),
-        (
             f"get_runs  application={application}",
             lambda: db.get_runs(application=application),
-        ),
-        (
-            "get_runs  application+test, limit 10",
-            lambda: db.get_runs(application=application, test=test, limit=10),
         ),
         (
             "get_runs  application+test, last 1 d",
@@ -245,6 +236,13 @@ def main() -> int:
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--backend", choices=sorted(BACKENDS), default="text_file")
         p.add_argument("--path", type=Path, required=True, help="database location")
+        p.add_argument(
+            "--log-level",
+            choices=LOG_LEVELS,
+            type=str.upper,
+            default="WARNING",
+            help="oth log level",
+        )
         if name in ("run", "populate"):
             p.add_argument("--runs", type=int, default=2000, help="runs to create")
             p.add_argument(
@@ -266,6 +264,7 @@ def main() -> int:
 
     args = parser.parse_args()
     args.path = args.path.resolve()
+    Backend.log_level = args.log_level  # inherited by the forked populate workers
     return args.func(args)
 
 

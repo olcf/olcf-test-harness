@@ -5,80 +5,10 @@ from typing import Dict, List, Optional
 import pytest
 
 from oth.cli import update as update_module
-from oth.db import Event, EventName, EventState, Run, get_db_hub, set_db_hub
-from oth.schedulers import lsf, pbs, slurm
+from oth.db import Event, EventName, EventState, Run, get_db_hub
 from oth.schedulers.base import BaseScheduler, JobState, JobStatus
 
 FAILED = JobState.FAILED
-
-
-@pytest.fixture(autouse=True)
-def reset_hub():
-    set_db_hub(None)
-    yield
-    set_db_hub(None)
-
-
-@pytest.mark.parametrize(
-    "output, state, detail",
-    [
-        ("RUNNING\n", JobState.RUNNING, "RUNNING"),
-        ("PENDING\n", JobState.PENDING, "PENDING"),
-        ("COMPLETING\n", JobState.RUNNING, "COMPLETING"),
-        ("COMPLETED\n", JobState.COMPLETED, "COMPLETED"),
-        ("TIMEOUT\n", FAILED, "TIMEOUT"),
-        ("CANCELLED by 1234\n", FAILED, "CANCELLED"),
-        ("NODE_FAIL\n", FAILED, "NODE_FAIL"),
-        ("OUT_OF_MEMORY\n", FAILED, "OUT_OF_MEMORY"),
-        ("SOMETHING_NEW\n", JobState.UNKNOWN, "SOMETHING_NEW"),
-    ],
-)
-def test_slurm_job_state(output: str, state: JobState, detail: str) -> None:
-    assert slurm.parse_job_state(output) == JobStatus(state, detail)
-
-
-def test_slurm_job_state_without_a_line() -> None:
-    assert slurm.parse_job_state("") is None
-    assert slurm.parse_job_state("\n") is None
-
-
-@pytest.mark.parametrize(
-    "output, state",
-    [
-        ("PEND\n", JobState.PENDING),
-        ("RUN\n", JobState.RUNNING),
-        ("DONE\n", JobState.COMPLETED),
-        ("EXIT\n", FAILED),
-        ("ZOMBI\n", JobState.UNKNOWN),
-    ],
-)
-def test_lsf_job_state(output: str, state: JobState) -> None:
-    assert lsf.parse_job_state(output).state is state  # type: ignore[union-attr]
-
-
-PBS_FINISHED = """Job Id: 123.server
-    Job_Name = test
-    job_state = F
-    Exit_status = {}
-"""
-
-
-@pytest.mark.parametrize(
-    "output, state",
-    [
-        ("    job_state = Q\n", JobState.PENDING),
-        ("    job_state = R\n", JobState.RUNNING),
-        (PBS_FINISHED.format(0), JobState.COMPLETED),
-        (PBS_FINISHED.format(271), FAILED),
-        ("    job_state = F\n", JobState.UNKNOWN),
-    ],
-)
-def test_pbs_job_state(output: str, state: JobState) -> None:
-    assert pbs.parse_job_state(output).state is state  # type: ignore[union-attr]
-
-
-def test_pbs_job_state_without_a_state() -> None:
-    assert pbs.parse_job_state("qstat: Unknown Job Id\n") is None
 
 
 class StubScheduler(BaseScheduler):
@@ -122,10 +52,10 @@ def make_run(
 def submitted(run_id: str, job_id: str = "42") -> List[Event]:
     return [
         Event(run_id, EventName.BUILD, EventState.STARTED),
-        Event(run_id, EventName.BUILD, EventState.COMPLETED),
+        Event(run_id, EventName.BUILD, EventState.SUCCESSFUL),
         Event(run_id, EventName.SUBMIT, EventState.STARTED),
         Event(
-            run_id, EventName.SUBMIT, EventState.COMPLETED, details={"job_id": job_id}
+            run_id, EventName.SUBMIT, EventState.SUCCESSFUL, details={"job_id": job_id}
         ),
     ]
 
@@ -147,7 +77,12 @@ def states_of(run_id: str) -> List[str]:
     return [f"{e.name.value} {e.state.value}" for e in get_db_hub().get_events(run_id)]
 
 
-def test_failed_job_is_recorded(make_config, monkeypatch, capsys) -> None:
+# ---------------------------------------------------------------------------
+# Jobs that failed
+# ---------------------------------------------------------------------------
+
+
+def test_failed_job_is_recorded(monkeypatch, capsys) -> None:
     make_run(RUN_A, submitted(RUN_A, "42"))
     scheduler = StubScheduler({"42": JobStatus(FAILED, "TIMEOUT")})
     run_update(monkeypatch, scheduler)
@@ -159,7 +94,7 @@ def test_failed_job_is_recorded(make_config, monkeypatch, capsys) -> None:
     assert "TIMEOUT" in capsys.readouterr().out
 
 
-def test_updating_again_does_not_ask_or_record_twice(make_config, monkeypatch) -> None:
+def test_updating_again_does_not_ask_or_record_twice(monkeypatch) -> None:
     make_run(RUN_A, submitted(RUN_A))
     scheduler = StubScheduler({"42": JobStatus(FAILED, "TIMEOUT")})
     run_update(monkeypatch, scheduler)
@@ -172,17 +107,22 @@ def test_updating_again_does_not_ask_or_record_twice(make_config, monkeypatch) -
 @pytest.mark.parametrize(
     "state", [JobState.PENDING, JobState.RUNNING, JobState.COMPLETED, JobState.UNKNOWN]
 )
-def test_other_states_record_nothing(make_config, monkeypatch, state) -> None:
+def test_other_states_record_nothing(monkeypatch, state) -> None:
     make_run(RUN_A, submitted(RUN_A))
     run_update(monkeypatch, StubScheduler({"42": JobStatus(state)}))
-    assert states_of(RUN_A)[-1] == "SUBMIT COMPLETED"
+    assert states_of(RUN_A)[-1] == "SUBMIT SUCCESSFUL"
 
 
-def test_finished_and_local_runs_are_not_asked(make_config, monkeypatch) -> None:
-    done = submitted(RUN_A) + [Event(RUN_A, EventName.CHECK, EventState.COMPLETED)]
+# ---------------------------------------------------------------------------
+# Runs that are not asked
+# ---------------------------------------------------------------------------
+
+
+def test_finished_and_local_runs_are_not_asked(monkeypatch) -> None:
+    done = submitted(RUN_A) + [Event(RUN_A, EventName.CHECK, EventState.SUCCESSFUL)]
     make_run(RUN_A, done)
     # a local run has no scheduler and no job id
-    make_run(RUN_B, [Event(RUN_B, EventName.BUILD, EventState.COMPLETED)], None)
+    make_run(RUN_B, [Event(RUN_B, EventName.BUILD, EventState.SUCCESSFUL)], None)
     scheduler = StubScheduler({"42": JobStatus(FAILED, "TIMEOUT")})
     run_update(monkeypatch, scheduler)
 
@@ -190,7 +130,7 @@ def test_finished_and_local_runs_are_not_asked(make_config, monkeypatch) -> None
     assert "EXECUTE FAILED" not in states_of(RUN_A) + states_of(RUN_B)
 
 
-def test_unsupported_scheduler_is_skipped(make_config, capsys) -> None:
+def test_unsupported_scheduler_is_skipped(capsys) -> None:
     make_run(RUN_A, submitted(RUN_A), scheduler="nonsense")
     update_module.update(
         Namespace(

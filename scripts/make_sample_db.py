@@ -27,7 +27,7 @@ def populate(db: DatabaseBackend) -> None:
         (EventName.CHECK, 15),
     )
     examples = (
-        ("lammps", "smoke", EventName.CHECK, EventState.COMPLETED, None),
+        ("lammps", "smoke", EventName.CHECK, EventState.SUCCESSFUL, None),
         ("lammps", "gpu", EventName.EXECUTE, EventState.STARTED, None),
         (
             "gromacs",
@@ -36,7 +36,7 @@ def populate(db: DatabaseBackend) -> None:
             EventState.FAILED,
             "Compiler exited with status 1",
         ),
-        ("wrf", "scaling", EventName.SUBMIT, EventState.COMPLETED, None),
+        ("wrf", "scaling", EventName.SUBMIT, EventState.SUCCESSFUL, None),
         (
             "lammps",
             "gpu",
@@ -44,9 +44,9 @@ def populate(db: DatabaseBackend) -> None:
             EventState.FAILED,
             "Energy outside tolerance",
         ),
-        ("wrf", "smoke", EventName.CHECK, EventState.COMPLETED, None),
+        ("wrf", "smoke", EventName.CHECK, EventState.SUCCESSFUL, None),
         ("gromacs", "smoke", None, None, None),
-        ("wrf", "scaling", EventName.CHECK, EventState.COMPLETED, None),
+        ("wrf", "scaling", EventName.CHECK, EventState.SUCCESSFUL, None),
     )
     now = datetime.now(timezone.utc)
     for index, (application, test, last_stage, last_state, error) in enumerate(
@@ -78,7 +78,9 @@ def populate(db: DatabaseBackend) -> None:
                 break
 
             time_utc += timedelta(seconds=seconds)
-            state = (last_state if name is last_stage else None) or EventState.COMPLETED
+            state = (
+                last_state if name is last_stage else None
+            ) or EventState.SUCCESSFUL
             details = None
             if state is EventState.FAILED:
                 details = {"message": error}
@@ -86,13 +88,6 @@ def populate(db: DatabaseBackend) -> None:
                 details = {"job_id": str(42000 + index)}
             event = Event(run.run_id, name, state, time_utc, details=details)
             db.log_event(event)
-            final_state = final_state_of(event)
-            if final_state is not None:
-                submit = db.get_event(
-                    run.run_id, EventName.SUBMIT, EventState.COMPLETED
-                )
-                db.log_completion(completion_of(event, final_state, submit))
-
             if name is EventName.CHECK:
                 failed = int(state is EventState.FAILED)
                 db.log_metrics(
@@ -106,6 +101,14 @@ def populate(db: DatabaseBackend) -> None:
                         time_utc,
                     )
                 )
+            # Nothing can be written to a run after its completion
+            final_state = final_state_of(event)
+            if final_state is not None:
+                submit = db.get_event(
+                    run.run_id, EventName.SUBMIT, EventState.SUCCESSFUL
+                )
+                db.log_completion(completion_of(event, final_state, submit))
+
             if name is last_stage:
                 break
             time_utc += timedelta(seconds=5)

@@ -20,6 +20,11 @@ def make_layout(tmp_path: Path, make_config, archive_root=None) -> AppTestLayout
     return AppTestLayout("app", "test", RUN_ID)
 
 
+# ---------------------------------------------------------------------------
+# Run archive
+# ---------------------------------------------------------------------------
+
+
 def test_run_archive_is_under_the_tests_by_default(tmp_path, make_config) -> None:
     layout = make_layout(tmp_path, make_config)
     assert layout.check_paths()
@@ -40,6 +45,25 @@ def test_run_archive_can_be_elsewhere(tmp_path, make_config) -> None:
     assert not (tmp_path / "tests" / "app" / "test" / "Run_Archive").exists()
 
 
+def test_logfile_is_in_the_run_archive(tmp_path, make_config) -> None:
+    layout = make_layout(tmp_path, make_config, tmp_path / "archives")
+    assert layout.path_to_logfile == str(
+        tmp_path
+        / "archives"
+        / "app"
+        / "test"
+        / "Run_Archive"
+        / RUN_ID
+        / "LogFiles"
+        / "application_logfile.txt"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Workspace
+# ---------------------------------------------------------------------------
+
+
 def test_workspace_holds_build_and_work_directories(tmp_path, make_config) -> None:
     layout = make_layout(tmp_path, make_config, tmp_path / "archives")
     layout.create_test_runarchive()
@@ -52,11 +76,3 @@ def test_workspace_holds_build_and_work_directories(tmp_path, make_config) -> No
     archive = Path(layout.get_path_to_runarchive())
     assert (workspace / "Run_Archive").resolve() == archive.resolve()
     assert (archive / "work_directory").resolve() == (workspace / "work_directory")
-
-
-def test_logfile_is_in_the_run_archive(tmp_path, make_config) -> None:
-    layout = make_layout(tmp_path, make_config, tmp_path / "archives")
-    assert layout.path_to_logfile == str(
-        tmp_path / "archives" / "app" / "test" / "Run_Archive" / RUN_ID / "LogFiles"
-        / "application_logfile.txt"
-    )  # fmt: skip

@@ -16,8 +16,9 @@ Include the following information in your Issue:
 - Standard output & error from running
 - The contents of your harness input file (ie, *rgt.inp*)
 - The contents of your machine configuration file (*<machine>.ini*)
-- The contents of your test input file (*rgt_test_input.ini*)
-- The contents of all logs in **$RESULTS_DIR/LogFiles**
+- The contents of your test input file (*rgt_test_input.ini* or *.yaml*)
+- The output of ``othctl info --json <run-id>`` for the run, if there is one
+- *main.log*, and the contents of **$RESULTS_DIR/LogFiles** (run with ``othctl -l DEBUG`` for more detail)
 
 
 Requesting New Features
@@ -75,13 +76,22 @@ To create a PR, please follow the following steps:
 - Push your edits to your fork: ``git push -u origin issue64-fix``
 - Open a Pull Request on `OTH Pull Requests <https://github.com/olcf/olcf-test-harness/pull>`_
 
-A Developer Guide is currently under construction that will contain more information regarding code formatting.
-In the meantime, please use the following basic formatting rules:
+Before opening a pull request, install the development tools and run the checks:
 
-- Use 4-space indentation
-- Use lowercase variable names with underscores (ie ``example_var``)
-- Add comments to explain any non-trivial code
-- Avoid hard-coding paths. Use existing class variables to specify paths and file names.
+.. code-block:: bash
+
+    python3 -m pip install -e ".[dev,ext]"
+    ruff check && ruff format --check
+    mypy
+    pytest
+
+To build this documentation locally:
+
+.. code-block:: bash
+
+    python3 -m pip install -e ".[docs]"
+    cd doc-sphinx
+    make html
 
 .. note::
 

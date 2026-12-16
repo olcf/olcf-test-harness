@@ -2,37 +2,37 @@
 
 import collections
 import concurrent.futures
-import os
+import random  # for shuffle
 import time
-import random # for shuffle
 
 # Harness package imports.
 from oth.config import get_config
 from oth.libraries import apptest
-from oth.libraries.subtest_factory import SubtestFactory
-from oth.libraries.rgt_state import RgtState
 from oth.libraries.output_hub import oh
-from oth.machine_types.machine_factory import MachineFactory
+from oth.libraries.rgt_state import RgtState
+from oth.libraries.subtest_factory import SubtestFactory
+
 
 class Harness:
-
     # Defines the harness log file name.
     LOGGER_NAME = __name__
 
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
     #                                                                 @
     # Special methods                                                 @
     #                                                                 @
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 
-    def __init__(self,
-                 oth_input_file,
-                 stdout_stderr,
-                 separate_build_stdio,
-                 reuse_first_build,
-                 reuse_build_from_id,
-                 max_resubmit=0,
-                 shuffle=False):
+    def __init__(
+        self,
+        oth_input_file,
+        stdout_stderr,
+        separate_build_stdio,
+        reuse_first_build,
+        reuse_build_from_id,
+        max_resubmit=0,
+        shuffle=False,
+    ):
         self.__tests = oth_input_file.get_tests()
         self.__apptests_dict = collections.OrderedDict()
         self.__app_subtests = []
@@ -43,7 +43,7 @@ class Harness:
         self.__reuse_build_from_id = reuse_build_from_id
         self.__max_resubmit = max_resubmit
         self.__shuffle = shuffle
-        self.__formAppTests()
+        self._form_app_tests()
 
         currenttime = time.localtime()
         time_stamp = time.strftime("%Y%m%d_%H%M%S", currenttime)
@@ -54,24 +54,24 @@ class Harness:
         self.__failed_test_list = []
 
     def __str__(self):
-        message = ( "\nPath to tests: " + get_config().path_to_tests  + "\n"
-                    "Tests: " + str(self.__tests) + "\n")
+        message = (
+            "\nPath to tests: " + get_config().path_to_tests + "\n"
+            "Tests: " + str(self.__tests) + "\n"
+        )
         return message
 
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
     #                                                                 @
     # End of special methods                                          @
     #                                                                 @
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 
-
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
     #                                                                 @
     # Public methods.                                                 @
     #                                                                 @
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-    def run_me(self,
-               my_warning_messages=None):
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    def run_me(self, my_warning_messages=None):
 
         self.__run_me(my_warning_messages)
 
@@ -88,7 +88,7 @@ class Harness:
         self.__returnState = RgtState.ALL_TASKS_NOT_COMPLETED
 
         # Form a collection of applications with their subtests.
-        self.__app_subtests = self.__formCollectionOfTests()
+        self.__app_subtests = self._form_collection_of_tests()
 
         # Run subtests
         self.__run_subtests_asynchronously()
@@ -100,8 +100,8 @@ class Harness:
         oh.log_info(message)
         return
 
-    def __formAppTests(self):
-        """ Sets up __apptests_dict. Keys are application name, values are list of test names. """
+    def _form_app_tests(self):
+        """Sets up __apptests_dict. Keys are application name, values are list of test names."""
         application_names = set()
         for test in self.__tests:
             appname = test[0]
@@ -111,13 +111,15 @@ class Harness:
                 self.__apptests_dict[appname] = []
             self.__apptests_dict[appname].append(testname)
 
-    def __formCollectionOfTests(self):
+    def _form_collection_of_tests(self):
         app_subtests = []
-        for (appname, tests) in self.__apptests_dict.items():
+        for appname, tests in self.__apptests_dict.items():
             for testname in tests:
-                subtest = SubtestFactory.make_subtest(name_of_application=appname,
-                                                      name_of_subtest=testname,
-                                                      tag=self.__timestamp)
+                subtest = SubtestFactory.make_subtest(
+                    name_of_application=appname,
+                    name_of_subtest=testname,
+                    tag=self.__timestamp,
+                )
 
                 app_subtests.append(subtest)
         if self.__shuffle:
@@ -126,23 +128,29 @@ class Harness:
 
     def __do_subtest_tasks(self, subtest):
         """Builds and submits one subtest."""
-        return apptest.start_application_test(subtest,
-                                              self.__stdout_stderr,
-                                              self.__separate_build_stdio,
-                                              self.__reuse_first_build,
-                                              self.__reuse_build_from_id,
-                                              self.__max_resubmit)
+        return apptest.start_application_test(
+            subtest,
+            self.__stdout_stderr,
+            self.__separate_build_stdio,
+            self.__reuse_first_build,
+            self.__reuse_build_from_id,
+            self.__max_resubmit,
+        )
 
     def __run_subtests_asynchronously(self):
         future_to_appname = {}
 
         # Submit futures by means of thread pool.
-        with concurrent.futures.ThreadPoolExecutor(max_workers=self.__num_workers) as executor:
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=self.__num_workers
+        ) as executor:
             for subtest in self.__app_subtests:
                 # gracefully handle keyboard interrupts in main thread
                 try:
                     future = executor.submit(self.__do_subtest_tasks, subtest)
-                    future_to_appname[future] = f'{subtest.getNameOfApplication()}.{subtest.getNameOfSubtest()}'
+                    future_to_appname[future] = (
+                        f"{subtest.getNameOfApplication()}.{subtest.getNameOfSubtest()}"
+                    )
                 except KeyboardInterrupt:
                     pass
 
@@ -158,24 +166,26 @@ class Harness:
                         # Check if an exception has been raised
                         my_future_exception = my_future.exception()
                         if my_future_exception:
-                            message = "Test {} exception encountered:\n{}".format(appname, my_future_exception)
+                            message = f"Test {appname} exception encountered:\n{my_future_exception}"
                             oh.log_critical(message)
 
                         subtest_result = my_future.result()
                         if subtest_result:
                             self.__launched_tests += 1
-                            oh.print("Test {} is launched.".format(appname))
+                            oh.print(f"Test {appname} is launched.")
 
                         else:
                             self.__failed_tests += 1
                             self.__failed_test_list.append(appname)
-                            message = "Test {} failed to launch.".format(appname)
+                            message = f"Test {appname} failed to launch."
                             oh.log_error(message)
                     all_finished = True
                 except KeyboardInterrupt:
                     pass
 
-            oh.print(f"Launched {self.__launched_tests} tests, failed to launch {self.__failed_tests} tests.")
+            oh.print(
+                f"Launched {self.__launched_tests} tests, failed to launch {self.__failed_tests} tests."
+            )
             if self.__failed_tests:
                 oh.log_error("Failed tests:")
                 for t in self.__failed_test_list:
@@ -183,9 +193,8 @@ class Harness:
 
         return
 
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
     #                                                                 @
     # End of private methods.                                         @
     #                                                                 @
-    #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-
+    # @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@

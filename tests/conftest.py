@@ -3,18 +3,15 @@ from typing import Callable, Dict, Iterator, Optional
 
 import pytest
 
+import oth.db
 from oth.config import OthctlRuntimeConfig, set_config
 from oth.libraries.output_hub import oh
 
 BASE_SETTINGS: Dict[str, str] = {
     "OTHCTL_MACHINE": "minimal_machine",
     "OTHCTL_SCHEDULER_TYPE": "slurm",
-    "OTHCTL_PATH_TO_TESTS": "/tmp/oth-tests",
     # keeps tests from reading a machine config file such as master.ini
     "OTHCTL_USE_CONFIG_FILE": "0",
-    # SQLite is the default local database; make_config supplies its path
-    "OTHCTL_DB_SQLITE_ENABLE": "1",
-    "OTHCTL_DB_TF_ENABLE": "0",
 }
 
 
@@ -26,7 +23,10 @@ def make_config(tmp_path: Path) -> Iterator[Callable[..., OthctlRuntimeConfig]]:
     def _make(settings: Optional[Dict[str, str]] = None) -> OthctlRuntimeConfig:
         defaults = {
             **BASE_SETTINGS,
-            "OTHCTL_DB_SQLITE_PATH": str(tmp_path / "oth.sqlite"),
+            # everything a test writes goes under its own temporary directory
+            "OTHCTL_PATH_TO_TESTS": str(tmp_path / "oth-tests"),
+            # the text file database is the default local database
+            "OTHCTL_DB_TF_PATH": str(tmp_path / "tf"),
         }
         cfg = OthctlRuntimeConfig(environ={**defaults, **(settings or {})})
         set_config(cfg)
@@ -46,10 +46,10 @@ def default_config(make_config) -> None:
 def restore_output_hub() -> Iterator[None]:
     """Every test gets the global output hub back as it found it.
 
-    Autouse fixtures are set up first and so torn down last, after the stream
-    capture of a test (``capsys``) has ended. The console handler that
-    ``configure`` recreates here therefore writes to pytest's stream and not
-    to a closed capture. Keep this fixture autouse."""
+    Restoring calls ``oh.configure``, which makes a console handler on the current
+    ``sys.stderr``. Inside a ``capsys`` test that is a capture that pytest closes
+    afterwards. Autouse fixtures are torn down last, when ``sys.stderr`` is
+    pytest's open stream again, so keep this fixture autouse."""
     saved = {
         "log_file": oh.log_file,
         "console_log_level": oh.console_log_level,
@@ -58,3 +58,9 @@ def restore_output_hub() -> Iterator[None]:
     }
     yield
     oh.configure(**saved)
+
+
+@pytest.fixture(autouse=True)
+def reset_db_hub(monkeypatch) -> None:
+    """Every test builds the shared database hub from its own config."""
+    monkeypatch.setattr(oth.db, "_hub", None)

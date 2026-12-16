@@ -145,6 +145,14 @@ def _required_text(field: str, value: str, maximum: int) -> str:
     return value
 
 
+def _required_path(field: str, value: Union[Path, str]) -> Path:
+    """An absolute path from a value that must not be empty. The text is checked
+    before it is made a Path, because Path("") is the current directory."""
+    if isinstance(value, str) and not value:
+        raise ValueError(f"{field} must not be empty")
+    return Path(value).absolute()
+
+
 class Run(_Record):
     def __init__(
         self,
@@ -165,17 +173,17 @@ class Run(_Record):
         self.run_id = uuid7() if run_id is None else _to_uuid(run_id)
         self.time_utc = _resolve_time_utc(time_utc)
 
-        _check_length("application", application, MAX_APPLICATION_LENGTH)
-        _check_length("test", test, MAX_TEST_LENGTH)
-        self.application: str = application
-        self.test: str = test
+        self.application: str = _required_text(
+            "application", application, MAX_APPLICATION_LENGTH
+        )
+        self.test: str = _required_text("test", test, MAX_TEST_LENGTH)
         self.run_tag: Optional[str] = _optional_text(
             "run_tag", run_tag, MAX_RUN_TAG_LENGTH
         )
 
-        self.path_to_test: Path = Path(path_to_test).absolute()
-        self.path_to_run: Path = Path(path_to_run).absolute()
-        self.path_to_build: Path = Path(path_to_build).absolute()
+        self.path_to_test: Path = _required_path("path_to_test", path_to_test)
+        self.path_to_run: Path = _required_path("path_to_run", path_to_run)
+        self.path_to_build: Path = _required_path("path_to_build", path_to_build)
         _check_length("path_to_test", str(self.path_to_test), MAX_PATH_LENGTH)
         _check_length("path_to_run", str(self.path_to_run), MAX_PATH_LENGTH)
         _check_length("path_to_build", str(self.path_to_build), MAX_PATH_LENGTH)

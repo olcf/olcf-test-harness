@@ -189,9 +189,7 @@ def check_run(
     path_to_run = Path(path_to_run).absolute()
 
     get_config().set_config_override("path_to_tests", str(path_to_test.parent.parent))
-    get_config().set_config_override(
-        "path_to_run_archive", str(path_to_run.parents[3])
-    )
+    get_config().set_config_override("path_to_run_archive", str(path_to_run.parents[3]))
     apptest = SubtestFactory.make_subtest(
         name_of_application=path_to_test.parent.name,
         name_of_subtest=path_to_test.name,

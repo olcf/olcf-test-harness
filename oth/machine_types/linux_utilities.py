@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
 
-"""Utility functions for linux operating systems.
+"""Utility functions for linux operating systems."""
 
-
-"""
-
-# Python imports
-import re
-import inspect
 import os
-import subprocess
+import re
 import shlex
 import stat
-import time
-
+import subprocess
 from pathlib import Path
 
 from oth.libraries.output_hub import oh
@@ -25,7 +18,7 @@ except ImportError:
 
 
 def make_batch_script_for_linux(a_machine):
-    """ Creates a batch script for Linux machines.
+    """Creates a batch script for Linux machines.
 
     Notes
     -----
@@ -41,67 +34,72 @@ def make_batch_script_for_linux(a_machine):
     logical : bstatus
         If bstatus is True, then batch script was successfully created.
         If bstatus is False, then batch script wasn't successfully created.
-        
     """
-    # Get the name of the current function.
-    frame = inspect.currentframe()
-    function_name = inspect.getframeinfo(frame).function
-
-    if str(a_machine.test_config.get_use_batch_template()) == '0':
-        oh.log_info("use_batch_template = 0 is set in test configuration file, skipping batch script generation.")
+    if str(a_machine.test_config.get_use_batch_template()) == "0":
+        oh.log_info(
+            "use_batch_template = 0 is set in test configuration file, skipping batch script generation."
+        )
         return True
 
     batch_template_file = a_machine.get_scheduler_template_file_name()
-    if str(a_machine.test_config.get_run_local()) == '1':
-        batch_template_file = batch_template_file.replace(a_machine.get_scheduler_type().lower(), 'local')
+    if str(a_machine.test_config.get_run_local()) == "1":
+        batch_template_file = batch_template_file.replace(
+            a_machine.get_scheduler_type().lower(), "local"
+        )
 
     # Log that our execution location.
-    message = "Making batch script for {} using file {}.".format(a_machine.machine_name,a_machine.get_scheduler_template_file_name())
+    message = f"Making batch script for {a_machine.machine_name} using file {a_machine.get_scheduler_template_file_name()}."
     oh.log_info(message)
 
     bstatus = True
 
-    batch_file_path = os.path.join(a_machine.apptest.get_path_to_runarchive(),
-                                   a_machine.test_config.get_batch_file())
+    batch_file_path = os.path.join(
+        a_machine.apptest.get_path_to_runarchive(),
+        a_machine.test_config.get_batch_file(),
+    )
 
     message = f"The batch scheduler template file is {batch_template_file}."
     oh.log_info(message)
-    
-    if batch_template_file.endswith('x'):
+
+    if batch_template_file.endswith("x"):
         # Get batch job template lines
-        try :
-            with open(batch_template_file, "r") as templatefileobj:
+        try:
+            with open(batch_template_file) as templatefileobj:
                 templatelines = templatefileobj.readlines()
         except OSError as err:
             bstatus = False
-            message = ( f"Error opening batch template file '{batch_template_file}' for reading.\n"
-                        f"Handling error: {err}\n" )
+            message = (
+                f"Error opening batch template file '{batch_template_file}' for reading.\n"
+                f"Handling error: {err}\n"
+            )
             oh.log_critical(message)
-    
+
         if bstatus:
             message = f"Completed reading lines of the batch template file {batch_template_file}."
             oh.log_info(message)
 
             # Create test batch job script in run archive directory
-            try :
+            try:
                 with open(batch_file_path, "w") as batch_job:
                     # Replace all the wildcards in the batch job template with the values in
                     # the test config
                     test_replacements = a_machine.test_config.get_test_replacements()
                     for record in templatelines:
-                        for (replace_key,val) in test_replacements.items():
+                        for replace_key, val in test_replacements.items():
                             re_tmp = re.compile(replace_key)
                             record = re_tmp.sub(val, record)
                         batch_job.write(record)
             except OSError as err:
                 bstatus = False
-                message = ( f"Error opening batch template file '{batch_file_path}' for writing.\n"
-                            f"Handling error: {err}\n" )
+                message = (
+                    f"Error opening batch template file '{batch_file_path}' for writing.\n"
+                    f"Handling error: {err}\n"
+                )
                 oh.log_critical(message)
 
-            message = f"Completed regex substitutions."
+            message = "Completed regex substitutions."
             oh.log_info(message)
-    elif batch_template_file.endswith('j2'):
+    elif batch_template_file.endswith("j2"):
         try:
             tpl_text = Path(batch_template_file).read_text(encoding="utf-8")
             repl_dict = a_machine.test_config.get_test_replacements()
@@ -111,35 +109,32 @@ def make_batch_script_for_linux(a_machine):
         except FileNotFoundError as e:
             oh.log_critical(f"Template file not found: {e.filename}")
             bstatus = False
-            pass
         except PermissionError as e:
             oh.log_critical(f"Permission denied accessing '{e.filename}'")
             bstatus = False
-            pass
         except TemplateError as e:
             oh.log_critical(f"Jinja2 template/rendering failed: {e}")
             bstatus = False
-            pass
         except OSError as e:
             oh.log_critical(f"I/O error while reading/writing files: {e}")
             bstatus = False
-            pass
         except Exception as e:
             oh.log_critical(f"Unexpected failure: {e}", exc_info=True)
             bstatus = False
-            pass
-    
 
-        message = f"Completed regex substitutions."
+        message = "Completed regex substitutions."
         oh.log_info(message)
     else:
         bstatus = False
-        oh.log_critical(f"Batch template file has unknown extension: {batch_template_file}.")
+        oh.log_critical(
+            f"Batch template file has unknown extension: {batch_template_file}."
+        )
 
     return bstatus
 
+
 def build_executable(a_machine, new_env):
-    """ Return the status of the build. Runs the build command.
+    """Return the status of the build. Runs the build command.
 
     Parameters
     ----------
@@ -153,17 +148,13 @@ def build_executable(a_machine, new_env):
     int
         The value of the build command exit status.
     """
-    # Get the name of the current function.
-    frame = inspect.currentframe()
-    function_name = inspect.getframeinfo(frame).function
-
     # Update the build environment
     env_vars = a_machine.test_config.test_environment
     message = ""
     for e in env_vars:
         v = env_vars[e]
         eu = e.upper()
-        #print("Setting env var", eu, "=", v)
+        # print("Setting env var", eu, "=", v)
         os.putenv(eu, v)
         message += f"Set build environment variable {eu}={v}\n"
     if new_env:
@@ -182,25 +173,27 @@ def build_executable(a_machine, new_env):
     if a_machine.separate_build_stdio:
         build_std_out = "output_build.stdout.txt"
         build_std_err = "output_build.stderr.txt"
-        with open(build_std_out,"w") as build_std_out :
-            with open(build_std_err,"w") as build_std_err :
-                p = subprocess.Popen(buildcmd, shell=True, stdout=build_std_out, stderr=build_std_err)
-                p.wait()
-                build_exit_status = p.returncode
+        with open(build_std_out, "w") as build_std_out, open(
+            build_std_err, "w"
+        ) as build_std_err:
+            p = subprocess.Popen(
+                buildcmd, shell=True, stdout=build_std_out, stderr=build_std_err
+            )
+            p.wait()
+            build_exit_status = p.returncode
     else:
         build_out = "output_build.txt"
-        with open(build_out,"w") as build_out :
-            p = subprocess.Popen(buildcmd, shell=True, stdout=build_out, stderr=subprocess.STDOUT)
+        with open(build_out, "w") as build_out:
+            p = subprocess.Popen(
+                buildcmd, shell=True, stdout=build_out, stderr=subprocess.STDOUT
+            )
             p.wait()
             build_exit_status = p.returncode
 
     return build_exit_status
 
-def submit_batch_script(a_machine, new_env):
-    # Get the name of the current function.
-    frame = inspect.currentframe()
-    function_name = inspect.getframeinfo(frame).function
 
+def submit_batch_script(a_machine, new_env):
     # Update the batch submission environment
     env_vars = a_machine.test_config.test_environment
     message = ""
@@ -224,6 +217,7 @@ def submit_batch_script(a_machine, new_env):
     message = f"Submitted batch script {batch_script} with exit status of {submit_exit_value}."
     return submit_exit_value
 
+
 def run_local_script(a_machine):
     # Update the run-time environment
     env_vars = a_machine.test_config.test_environment
@@ -239,34 +233,42 @@ def run_local_script(a_machine):
 
     # Submit the test's batch script
     run_outfile = "output.txt"
-    run_stdout = open(run_outfile, "w")
-    exe_script = Path(a_machine.apptest.get_path_to_runarchive(),
-                      a_machine.test_config.get_batch_file())
+    with open(run_outfile, "w") as run_stdout:
+        exe_script = Path(
+            a_machine.apptest.get_path_to_runarchive(),
+            a_machine.test_config.get_batch_file(),
+        )
 
-    # Add +x permissions to exe_script
-    exe_script_perms = exe_script.stat().st_mode
-    exe_script.chmod(exe_script_perms | stat.S_IXUSR)
+        # Add +x permissions to exe_script
+        exe_script_perms = exe_script.stat().st_mode
+        exe_script.chmod(exe_script_perms | stat.S_IXUSR)
 
-    p = subprocess.Popen(str(exe_script), stdout=run_stdout, stderr=subprocess.STDOUT)
-    run_exit_value = p.wait()
+        p = subprocess.Popen(
+            str(exe_script), stdout=run_stdout, stderr=subprocess.STDOUT
+        )
+        run_exit_value = p.wait()
 
     # Go back to scripts
     os.chdir(a_machine.apptest.get_path_to_scripts())
 
-    oh.log_info(f"Finished running script {exe_script} with exit status of {run_exit_value}.")
+    oh.log_info(
+        f"Finished running script {exe_script} with exit status of {run_exit_value}."
+    )
     return run_exit_value
 
-#-----------------------------------------------------
+
+# -----------------------------------------------------
 #                                                    -
 # Private methods                                    -
 #                                                    -
-#-----------------------------------------------------
+# -----------------------------------------------------
 
-def _form_proper_command_line(path_to_scripts,command_line):
+
+def _form_proper_command_line(path_to_scripts, command_line):
     args = shlex.split(command_line)
     proper_command = path_to_scripts
     for ip in range(len(args)):
-        if ip == 0 :
+        if ip == 0:
             proper_command = proper_command + "/" + args[0]
         else:
             proper_command = proper_command + " " + args[ip]

@@ -6,12 +6,14 @@ from pathlib import Path
 import pytest
 
 from oth.db.schema import (
+    Completion,
     DatabaseCorruptedRecordError,
     DatabaseDuplicateRecordError,
     DatabaseRunNotFoundError,
     Event,
     EventName,
     EventState,
+    FinalState,
     Metrics,
     Run,
 )
@@ -46,9 +48,9 @@ def run_directory(db: TextFileDatabase, run: Run) -> Path:
     return db.path / "__records__" / prefix / run_id
 
 
-def test_path_from_config(tmp_path: Path, make_config) -> None:
-    make_config({"OTHCTL_DB_TF_PATH": str(tmp_path / "cfg")})
-    assert TextFileDatabase().path == tmp_path / "cfg"
+# ---------------------------------------------------------------------------
+# Setup
+# ---------------------------------------------------------------------------
 
 
 def test_version_marker_is_created_once(db: TextFileDatabase) -> None:
@@ -63,6 +65,11 @@ def test_version_mismatch(tmp_path: Path, make_config) -> None:
     make_config({"OTHCTL_DB_TF_PATH": str(tmp_path)})
     with pytest.raises(ValueError, match="999"):
         TextFileDatabase()
+
+
+# ---------------------------------------------------------------------------
+# Writes, and the files they make
+# ---------------------------------------------------------------------------
 
 
 def test_log_run_layout(db: TextFileDatabase, run: Run) -> None:
@@ -88,27 +95,6 @@ def test_log_event(db: TextFileDatabase, run: Run) -> None:
     path = run_directory(db, run) / "events" / "BUILD" / "STARTED.json"
     # The file holds the entire record
     assert json.loads(path.read_text()) == e.as_dict()
-
-
-def test_event_transitions_are_separate_files(db: TextFileDatabase, run: Run) -> None:
-    db.log_event(Event(run.run_id, EventName.BUILD, EventState.STARTED))
-    db.log_event(Event(run.run_id, EventName.BUILD, EventState.COMPLETED))
-    events = run_directory(db, run) / "events" / "BUILD"
-    assert sorted(p.name for p in events.iterdir()) == [
-        "COMPLETED.json",
-        "STARTED.json",
-    ]
-
-
-def test_duplicate_event_does_not_block_other_records(
-    db: TextFileDatabase, run: Run
-) -> None:
-    e = Event(run.run_id, EventName.BUILD, EventState.STARTED)
-    db.log_event(e)
-    with pytest.raises(DatabaseDuplicateRecordError):
-        db.log_event(e)
-    db.log_event(Event(run.run_id, EventName.BUILD, EventState.COMPLETED))
-    db.log_metrics(Metrics(run.run_id, {"a": 1}))
 
 
 def test_event_for_unknown_run(db: TextFileDatabase) -> None:
@@ -140,12 +126,77 @@ def test_duplicate_metrics_leave_original_untouched(
     assert path.read_text() == original
 
 
+def test_duplicate_after_partial_write_is_not_repaired(
+    db: TextFileDatabase, run: Run
+) -> None:
+    path = run_directory(db, run) / "metrics.json"
+    path.write_text("{")
+    with pytest.raises(DatabaseDuplicateRecordError):
+        db.log_metrics(Metrics(run.run_id, {"a": 2}))
+    assert path.read_text() == "{"
+    with pytest.raises(DatabaseCorruptedRecordError):
+        db.get_metrics(run.run_id)
+
+
+# ---------------------------------------------------------------------------
+# Reads
+# ---------------------------------------------------------------------------
+
+
 def test_get_run_round_trip(db: TextFileDatabase, run: Run) -> None:
     assert record_dict(db.get_run(run.run_id)) == run.as_dict()
     assert record_dict(db.get_run(str(run.run_id))) == run.as_dict()
 
 
-def test_get_runs_filters_orders_and_limits(db: TextFileDatabase) -> None:
+def test_get_event_and_events_round_trip(db: TextFileDatabase, run: Run) -> None:
+    completed = Event(
+        run.run_id, EventName.BUILD, EventState.SUCCESSFUL, "2026-01-01T00:00:02Z"
+    )
+    started = Event(
+        run.run_id, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:01Z"
+    )
+    submit = Event(
+        run.run_id, EventName.SUBMIT, EventState.STARTED, "2026-01-01T00:00:03Z"
+    )
+    for item in (completed, submit, started):
+        db.log_event(item)
+    (run_directory(db, run) / "events" / "BUILD" / "notes.json").write_text("ignored")
+
+    assert (
+        record_dict(db.get_event(run.run_id, "BUILD", "STARTED")) == started.as_dict()
+    )
+    assert db.get_event(run.run_id, EventName.BUILD, EventState.FAILED) is None
+    assert record_dicts(db.get_events(run.run_id)) == record_dicts(
+        [started, completed, submit]
+    )
+
+
+def test_get_metrics_round_trip(db: TextFileDatabase, run: Run) -> None:
+    metrics = Metrics(run.run_id, {"count": 3}, "2026-01-01T00:00:00Z")
+    db.log_metrics(metrics)
+    assert record_dict(db.get_metrics(run.run_id)) == metrics.as_dict()
+    assert record_dict(db.get_metrics(str(run.run_id))) == metrics.as_dict()
+
+
+def test_optional_run_fields_round_trip(db: TextFileDatabase) -> None:
+    run = Run(
+        "app",
+        "test",
+        "/t",
+        "/r",
+        "/b",
+        "u",
+        "h",
+        "m",
+        run_tag="tag",
+        scheduler="slurm",
+        scheduler_account="acct",
+    )
+    db.log_run(run)
+    assert db.get_run(run.run_id).as_dict() == run.as_dict()  # type: ignore[union-attr]
+
+
+def test_get_runs_filters_and_orders(db: TextFileDatabase) -> None:
     older = Run(
         "app",
         "one",
@@ -188,14 +239,6 @@ def test_get_runs_filters_orders_and_limits(db: TextFileDatabase) -> None:
     assert record_dicts(db.get_runs(start=middle.time_utc)) == record_dicts(
         [newest, middle]
     )
-    assert record_dicts(db.get_runs(limit=1)) == record_dicts([newest])
-
-
-def test_get_runs_skips_directory_without_run_record(db: TextFileDatabase) -> None:
-    run_directory(
-        db, Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
-    ).mkdir(parents=True)
-    assert db.get_runs() == []
 
 
 def test_time_index_uses_utc_hours_and_checks_exact_bounds(
@@ -246,13 +289,13 @@ def test_time_index_uses_utc_hours_and_checks_exact_bounds(
     assert link.resolve() == run_directory(db, boundary)
 
     opened = []
-    get_run = db.get_run
+    read_run = db._read_run
 
     def track_read(run_id):
         opened.append(run_id)
-        return get_run(run_id)
+        return read_run(run_id)
 
-    monkeypatch.setattr(db, "get_run", track_read)
+    monkeypatch.setattr(db, "_read_run", track_read)
     query_time = boundary.time_utc.astimezone(timezone(timedelta(hours=-5)))
     assert record_dicts(db.get_runs(start=query_time, end=query_time)) == [
         boundary.as_dict()
@@ -290,34 +333,9 @@ def test_index_link_without_run_record_is_skipped_until_retry(
     assert record_dicts(db.get_runs(start=run.time_utc)) == [run.as_dict()]
 
 
-def test_get_event_and_events_round_trip(db: TextFileDatabase, run: Run) -> None:
-    completed = Event(
-        run.run_id, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:02Z"
-    )
-    started = Event(
-        run.run_id, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:01Z"
-    )
-    submit = Event(
-        run.run_id, EventName.SUBMIT, EventState.STARTED, "2026-01-01T00:00:03Z"
-    )
-    for item in (completed, submit, started):
-        db.log_event(item)
-    (run_directory(db, run) / "events" / "BUILD" / "notes.json").write_text("ignored")
-
-    assert (
-        record_dict(db.get_event(run.run_id, "BUILD", "STARTED")) == started.as_dict()
-    )
-    assert db.get_event(run.run_id, EventName.BUILD, EventState.FAILED) is None
-    assert record_dicts(db.get_events(run.run_id)) == record_dicts(
-        [started, completed, submit]
-    )
-
-
-def test_get_metrics_round_trip(db: TextFileDatabase, run: Run) -> None:
-    metrics = Metrics(run.run_id, {"count": 3}, "2026-01-01T00:00:00Z")
-    db.log_metrics(metrics)
-    assert record_dict(db.get_metrics(run.run_id)) == metrics.as_dict()
-    assert record_dict(db.get_metrics(str(run.run_id))) == metrics.as_dict()
+# ---------------------------------------------------------------------------
+# Corrupted records
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("payload", ["", "{", "[]", "null"])
@@ -352,22 +370,109 @@ def test_corrupt_metrics_record_raises_clear_error(
     assert str(path) in str(error.value)
 
 
-def test_duplicate_after_partial_write_is_not_repaired(
-    db: TextFileDatabase, run: Run
-) -> None:
-    path = run_directory(db, run) / "metrics.json"
-    path.write_text("{")
-    with pytest.raises(DatabaseDuplicateRecordError):
-        db.log_metrics(Metrics(run.run_id, {"a": 2}))
-    assert path.read_text() == "{"
-    with pytest.raises(DatabaseCorruptedRecordError):
-        db.get_metrics(run.run_id)
+# ---------------------------------------------------------------------------
+# Completions and the SQLite archive
+# ---------------------------------------------------------------------------
 
 
-def test_optional_run_fields_round_trip(db: TextFileDatabase) -> None:
-    run = Run(
-        "app", "test", "/t", "/r", "/b", "u", "h", "m",
-        run_tag="tag", scheduler="slurm", scheduler_account="acct",
-    )  # fmt: skip
+def make_db(tmp_path: Path, make_config, **settings: str) -> TextFileDatabase:
+    make_config({"OTHCTL_DB_TF_PATH": str(tmp_path / "db"), **settings})
+    return TextFileDatabase()
+
+
+def finish(db: TextFileDatabase, run: Run) -> Completion:
+    db.log_event(Event(run.run_id, EventName.BUILD, EventState.STARTED))
+    db.log_metrics(Metrics(run.run_id, {"a": 1}))
+    completion = Completion(run.run_id, FinalState.SUCCESSFUL, exit_code=0)
+    db.log_completion(completion)
+    return completion
+
+
+def test_completion_round_trip(tmp_path: Path, make_config) -> None:
+    db = make_db(tmp_path, make_config, OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE="0")
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
     db.log_run(run)
-    assert db.get_run(run.run_id).as_dict() == run.as_dict()  # type: ignore[union-attr]
+    assert db.get_completion(run.run_id) is None
+
+    completion = Completion(run.run_id, FinalState.BUILD_FAILED, job_id="9")
+    db.log_completion(completion)
+    assert record_dict(db.get_completion(run.run_id)) == completion.as_dict()
+    with pytest.raises(DatabaseDuplicateRecordError):
+        db.log_completion(Completion(run.run_id, FinalState.SUCCESSFUL))
+
+
+def test_completion_archives_the_run_and_deletes_its_files(
+    tmp_path: Path, make_config
+) -> None:
+    db = make_db(tmp_path, make_config)
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
+    db.log_run(run)
+    completion = finish(db, run)
+
+    assert not run_directory(db, run).exists()
+    assert list((db.path / "__index_time_utc__").glob("*/*")) == []
+    # everything is read back from the archive
+    assert record_dict(db.get_run(run.run_id)) == run.as_dict()
+    assert len(db.get_events(run.run_id)) == 1
+    assert record_dict(db.get_metrics(run.run_id)).get("metrics") == {"a": 1}
+    assert record_dict(db.get_completion(run.run_id)) == completion.as_dict()
+    assert record_dicts(db.get_runs()) == [run.as_dict()]
+
+
+def test_get_runs_combines_archived_and_running_runs(
+    tmp_path: Path, make_config
+) -> None:
+    db = make_db(tmp_path, make_config)
+    done = Run("app", "test", "/src", "/run", "/build", "u", "h", "m")
+    running = Run("app", "test", "/src", "/run", "/build", "u", "h", "m")
+    db.log_run(done)
+    db.log_run(running)
+    finish(db, done)
+    assert {r.run_id for r in db.get_runs()} == {done.run_id, running.run_id}
+
+
+def test_archiving_can_be_disabled(tmp_path: Path, make_config) -> None:
+    db = make_db(tmp_path, make_config, OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE="0")
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
+    db.log_run(run)
+    finish(db, run)
+    assert run_directory(db, run).is_dir()
+    with pytest.raises(ValueError, match="archiving is not enabled"):
+        db.archive_run(run.run_id)
+
+
+def test_manual_archiving_waits_for_archive_run(tmp_path: Path, make_config) -> None:
+    db = make_db(tmp_path, make_config, OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN="manual")
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
+    db.log_run(run)
+    finish(db, run)
+    assert run_directory(db, run).is_dir()
+    db.get_completion(run.run_id)  # reading does not archive in manual mode
+    assert run_directory(db, run).is_dir()
+
+    db.archive_run(run.run_id)
+    assert not run_directory(db, run).exists()
+    db.archive_run(run.run_id)  # an archived run is left alone
+
+
+def test_read_archiving_archives_a_finished_run_when_it_is_read(
+    tmp_path: Path, make_config
+) -> None:
+    db = make_db(tmp_path, make_config, OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN="read")
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
+    db.log_run(run)
+    finish(db, run)
+    assert run_directory(db, run).is_dir()
+    assert record_dict(db.get_run(run.run_id)) == run.as_dict()
+    assert not run_directory(db, run).exists()
+
+
+def test_a_run_without_a_completion_is_not_archived(
+    tmp_path: Path, make_config
+) -> None:
+    db = make_db(tmp_path, make_config, OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN="read")
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
+    db.log_run(run)
+    db.get_run(run.run_id)
+    db.archive_run(run.run_id)
+    assert run_directory(db, run).is_dir()

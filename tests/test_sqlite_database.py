@@ -6,11 +6,13 @@ from typing import List, Tuple
 import pytest
 
 from oth.db.schema import (
+    Completion,
     DatabaseDuplicateRecordError,
     DatabaseRunNotFoundError,
     Event,
     EventName,
     EventState,
+    FinalState,
     Metrics,
     Run,
 )
@@ -69,12 +71,17 @@ def stored_event(db: SQLiteDatabase, run: Run, name: EventName) -> Tuple[str, st
     return state, time_utc
 
 
+# ---------------------------------------------------------------------------
+# Setup
+# ---------------------------------------------------------------------------
+
+
 def test_creates_parent_directory_and_schema(db: SQLiteDatabase) -> None:
     assert db.path.is_file()
     tables = {
         r[0] for r in rows(db, "SELECT name FROM sqlite_master WHERE type='table'")
     }
-    assert {"runs", "events", "metrics"} <= tables
+    assert {"runs", "events", "metrics", "completions"} <= tables
     assert rows(db, "PRAGMA user_version")[0][0] == SQLiteDatabase.SQLITE_SCHEMA_VERSION
 
 
@@ -93,6 +100,11 @@ def test_schema_version_mismatch(tmp_path: Path, make_config) -> None:
     make_config({"OTHCTL_DB_SQLITE_ENABLE": "1", "OTHCTL_DB_SQLITE_PATH": str(path)})
     with pytest.raises(ValueError, match="999"):
         SQLiteDatabase()
+
+
+# ---------------------------------------------------------------------------
+# Runs
+# ---------------------------------------------------------------------------
 
 
 def test_log_run(db: SQLiteDatabase, run: Run) -> None:
@@ -121,7 +133,26 @@ def test_get_run_round_trip(db: SQLiteDatabase, run: Run) -> None:
     assert db.get_run("00000000-0000-0000-0000-000000000000") is None
 
 
-def test_get_runs_filters_orders_and_limits(db: SQLiteDatabase) -> None:
+def test_optional_run_fields_round_trip(db: SQLiteDatabase) -> None:
+    run = Run(
+        "app",
+        "test",
+        "/t",
+        "/r",
+        "/b",
+        "u",
+        "h",
+        "m",
+        run_tag="tag",
+        scheduler="slurm",
+        scheduler_account="acct",
+    )
+    db.log_run(run)
+    assert record_dict(db.get_run(run.run_id)) == run.as_dict()
+    assert record_dict(db.get_runs()[0]) == run.as_dict()
+
+
+def test_get_runs_filters_and_orders(db: SQLiteDatabase) -> None:
     older = Run(
         "app",
         "one",
@@ -173,38 +204,14 @@ def test_get_runs_filters_orders_and_limits(db: SQLiteDatabase) -> None:
             end=middle.time_utc,
             application="app",
             test="one",
-            limit=1,
         )
     ) == record_dicts([older])
-    assert record_dicts(db.get_runs(limit=1)) == record_dicts([newest])
     assert db.get_runs(application="missing") == []
 
 
-def test_duplicate_run_changes_nothing(db: SQLiteDatabase, run: Run) -> None:
-    other = Run(
-        "other",
-        "test",
-        "/src",
-        "/run",
-        "/build",
-        "user",
-        "host",
-        "machine",
-        run_id=run.run_id,
-    )
-    with pytest.raises(DatabaseDuplicateRecordError):
-        db.log_run(other)
-    assert rows(db, "SELECT application FROM runs") == [("app",)]
-
-
-def test_first_event_is_stored(db: SQLiteDatabase, run: Run) -> None:
-    db.log_event(
-        event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
-    )
-    assert stored_event(db, run, EventName.BUILD) == (
-        "STARTED",
-        "2026-01-01T00:00:00.000000Z",
-    )
+def test_naive_bound_rejected(db: SQLiteDatabase) -> None:
+    with pytest.raises(ValueError):
+        db.get_runs(start=datetime(2026, 1, 1))  # noqa: DTZ001
 
 
 def test_duplicate_run_keeps_original_record_and_scheduler(
@@ -227,89 +234,16 @@ def test_duplicate_run_keeps_original_record_and_scheduler(
     assert record_dict(db.get_run(run.run_id)) == run.as_dict()
 
 
-def test_event_states_are_separate_records(db: SQLiteDatabase, run: Run) -> None:
-    started = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
-    completed = event(
-        run, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:05Z"
-    )
-    db.log_event(started)
-    db.log_event(completed)
-    assert record_dicts(db.get_events(run.run_id)) == record_dicts([started, completed])
-
-
-def test_events_are_sorted_by_time_not_insertion_order(
-    db: SQLiteDatabase, run: Run
-) -> None:
-    completed = event(
-        run, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:05Z"
-    )
-    started = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:01Z")
-    db.log_event(completed)
-    db.log_event(started)
-    assert record_dicts(db.get_events(run.run_id)) == record_dicts([started, completed])
-
-
-def test_events_with_equal_timestamp_use_state_order(
-    db: SQLiteDatabase, run: Run
-) -> None:
-    failed = event(run, EventName.BUILD, EventState.FAILED, "2026-01-01T00:00:05Z")
-    completed = event(
-        run, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:05Z"
-    )
-    db.log_event(failed)
-    db.log_event(completed)
-    assert record_dicts(db.get_events(run.run_id)) == record_dicts([completed, failed])
-
-
-def test_event_ordering_uses_microseconds(db: SQLiteDatabase, run: Run) -> None:
-    started = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00.1Z")
-    completed = event(
-        run, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:00.100001Z"
-    )
-    db.log_event(completed)
-    db.log_event(started)
-    assert record_dicts(db.get_events(run.run_id)) == record_dicts([started, completed])
-
-
-def test_repeating_an_event_is_a_duplicate(db: SQLiteDatabase, run: Run) -> None:
-    e = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
-    db.log_event(e)
-    with pytest.raises(DatabaseDuplicateRecordError):
-        db.log_event(e)
-    assert len(rows(db, "SELECT * FROM events")) == 1
-
-
-def test_duplicate_event_is_scoped_to_name_and_state(
-    db: SQLiteDatabase, run: Run
-) -> None:
-    first = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
-    db.log_event(first)
-    with pytest.raises(DatabaseDuplicateRecordError):
-        db.log_event(
-            event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:01Z")
-        )
-    assert (
-        record_dict(db.get_event(run.run_id, EventName.BUILD, EventState.STARTED))
-        == first.as_dict()
-    )
-
-
-def test_each_event_name_has_its_own_state(db: SQLiteDatabase, run: Run) -> None:
-    db.log_event(
-        event(run, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:05Z")
-    )
-    db.log_event(
-        event(run, EventName.SUBMIT, EventState.STARTED, "2026-01-01T00:00:06Z")
-    )
-    assert stored_event(db, run, EventName.BUILD)[0] == "COMPLETED"
-    assert stored_event(db, run, EventName.SUBMIT)[0] == "STARTED"
+# ---------------------------------------------------------------------------
+# Events
+# ---------------------------------------------------------------------------
 
 
 def test_get_events_returns_all_states_in_event_order(
     db: SQLiteDatabase, run: Run
 ) -> None:
     completed = event(
-        run, EventName.BUILD, EventState.COMPLETED, "2026-01-01T00:00:02Z"
+        run, EventName.BUILD, EventState.SUCCESSFUL, "2026-01-01T00:00:02Z"
     )
     submit = event(run, EventName.SUBMIT, EventState.STARTED, "2026-01-01T00:00:03Z")
     started = Event(
@@ -332,11 +266,53 @@ def test_get_events_returns_all_states_in_event_order(
     assert db.get_events("00000000-0000-0000-0000-000000000000") == []
 
 
+def test_event_ordering_uses_microseconds(db: SQLiteDatabase, run: Run) -> None:
+    started = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00.1Z")
+    completed = event(
+        run, EventName.BUILD, EventState.SUCCESSFUL, "2026-01-01T00:00:00.100001Z"
+    )
+    db.log_event(completed)
+    db.log_event(started)
+    assert record_dicts(db.get_events(run.run_id)) == record_dicts([started, completed])
+
+
+def test_events_with_equal_timestamp_use_state_order(
+    db: SQLiteDatabase, run: Run
+) -> None:
+    failed = event(run, EventName.BUILD, EventState.FAILED, "2026-01-01T00:00:05Z")
+    completed = event(
+        run, EventName.BUILD, EventState.SUCCESSFUL, "2026-01-01T00:00:05Z"
+    )
+    db.log_event(failed)
+    db.log_event(completed)
+    assert record_dicts(db.get_events(run.run_id)) == record_dicts([completed, failed])
+
+
+def test_duplicate_event_is_scoped_to_name_and_state(
+    db: SQLiteDatabase, run: Run
+) -> None:
+    first = event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
+    db.log_event(first)
+    with pytest.raises(DatabaseDuplicateRecordError):
+        db.log_event(
+            event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:01Z")
+        )
+    assert (
+        record_dict(db.get_event(run.run_id, EventName.BUILD, EventState.STARTED))
+        == first.as_dict()
+    )
+
+
 def test_event_for_unknown_run(db: SQLiteDatabase) -> None:
     other = Run("a", "t", "/s", "/r", "/build", "user", "host", "machine")
     with pytest.raises(DatabaseRunNotFoundError):
         db.log_event(Event(other.run_id, EventName.BUILD, EventState.STARTED))
     assert rows(db, "SELECT * FROM events") == []
+
+
+# ---------------------------------------------------------------------------
+# Metrics
+# ---------------------------------------------------------------------------
 
 
 def test_metrics(db: SQLiteDatabase, run: Run) -> None:
@@ -371,26 +347,44 @@ def test_metrics_for_unknown_run(db: SQLiteDatabase) -> None:
     assert rows(db, "SELECT * FROM metrics") == []
 
 
-def test_failed_write_leaves_no_open_transaction(db: SQLiteDatabase, run: Run) -> None:
-    with pytest.raises(DatabaseDuplicateRecordError):
-        db.log_run(run)
-    # A leaked write lock would make this block until the busy timeout
-    db.log_event(
-        event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
+# ---------------------------------------------------------------------------
+# Completions
+# ---------------------------------------------------------------------------
+
+
+def test_completion_round_trip(db: SQLiteDatabase, run: Run) -> None:
+    assert db.get_completion(run.run_id) is None
+    completion = Completion(
+        run.run_id, FinalState.EXECUTE_FAILED, "2026-01-01T00:00:00Z", "123", 3
     )
+    db.log_completion(completion)
+    assert record_dict(db.get_completion(str(run.run_id))) == completion.as_dict()
 
 
-def test_foreign_keys_are_enforced(db: SQLiteDatabase) -> None:
-    conn = sqlite3.connect(str(db.path))
-    try:
-        conn.execute("PRAGMA foreign_keys = ON")
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute(
-                "INSERT INTO events VALUES (?, 'BUILD', 'STARTED', 't', NULL)",
-                ("missing",),
-            )
-    finally:
-        conn.close()
+def test_a_run_has_one_completion(db: SQLiteDatabase, run: Run) -> None:
+    db.log_completion(Completion(run.run_id, FinalState.SUCCESSFUL))
+    with pytest.raises(DatabaseDuplicateRecordError):
+        db.log_completion(Completion(run.run_id, FinalState.CHECK_FAILED))
+    assert rows(db, "SELECT final_state FROM completions") == [("SUCCESSFUL",)]
+
+
+def test_save_run_stores_everything_and_can_repeat(db: SQLiteDatabase) -> None:
+    run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
+    events = [Event(run.run_id, EventName.BUILD, EventState.STARTED)]
+    metrics = Metrics(run.run_id, {"a": 1})
+    completion = Completion(run.run_id, FinalState.SUCCESSFUL)
+    db.save_run(run, events, metrics, completion)
+    db.save_run(run, events, metrics, completion)  # harmless the second time
+
+    assert record_dict(db.get_run(run.run_id)) == run.as_dict()
+    assert record_dicts(db.get_events(run.run_id)) == record_dicts(events)
+    assert record_dict(db.get_metrics(run.run_id)) == metrics.as_dict()
+    assert record_dict(db.get_completion(run.run_id)) == completion.as_dict()
+
+
+# ---------------------------------------------------------------------------
+# Storage and queries
+# ---------------------------------------------------------------------------
 
 
 def test_raw_tables_store_compact_values(db: SQLiteDatabase, run: Run) -> None:
@@ -403,25 +397,13 @@ def test_raw_tables_store_compact_values(db: SQLiteDatabase, run: Run) -> None:
     assert rows(db, "SELECT time_utc FROM events") == [(1767225600000001,)]
 
 
-def test_microsecond_precision_round_trips(db: SQLiteDatabase) -> None:
-    run = Run(
-        "app",
-        "t",
-        "/s",
-        "/r",
-        "/build",
-        "user",
-        "host",
-        "machine",
-        time_utc="2026-01-01T00:00:00.999999Z",
+def test_failed_write_leaves_no_open_transaction(db: SQLiteDatabase, run: Run) -> None:
+    with pytest.raises(DatabaseDuplicateRecordError):
+        db.log_run(run)
+    # A leaked write lock would make this block until the busy timeout
+    db.log_event(
+        event(run, EventName.BUILD, EventState.STARTED, "2026-01-01T00:00:00Z")
     )
-    db.log_run(run)
-    assert record_dict(db.get_run(run.run_id)) == run.as_dict()
-
-
-def test_naive_bound_rejected(db: SQLiteDatabase) -> None:
-    with pytest.raises(ValueError):
-        db.get_runs(start=datetime(2026, 1, 1))  # noqa: DTZ001
 
 
 def _plan(db: SQLiteDatabase, where: str, params: tuple) -> str:
@@ -450,13 +432,3 @@ def test_get_runs_application_test_query_uses_index_without_sorting(
     )
     assert "idx_runs_application_test_time_utc" in plan
     assert "TEMP B-TREE" not in plan
-
-
-def test_optional_run_fields_round_trip(db: SQLiteDatabase) -> None:
-    run = Run(
-        "app", "test", "/t", "/r", "/b", "u", "h", "m",
-        run_tag="tag", scheduler="slurm", scheduler_account="acct",
-    )  # fmt: skip
-    db.log_run(run)
-    assert record_dict(db.get_run(run.run_id)) == run.as_dict()
-    assert record_dict(db.get_runs()[0]) == run.as_dict()

@@ -9,6 +9,7 @@ from oth.libraries.output_hub import oh
 # The package provides utilities for the regression test harness.
 #
 
+
 ########################################################################
 # Returns a unique harnesss id string.
 ########################################################################
@@ -24,11 +25,12 @@ def try_symlink(target, link_name):
     try:
         if not os.path.lexists(link_name):
             os.symlink(target, link_name)
-    except KeyboardInterrupt:
-        # Allow interrupt from command line.
-        raise
-    except:
-        oh.log_warning(f'Failed to create symlink {link_name} to {target}.', exc_info=True)
+    except Exception:
+        # Not BaseException, so interrupts from the command line propagate.
+        oh.log_warning(
+            f"Failed to create symlink {link_name} to {target}.", exc_info=True
+        )
+
 
 ########################################################################
 # Set environment variables that control harness behavior.
@@ -41,6 +43,7 @@ def set_harness_environment(env_vars, override=False):
             oh.log_info(envk + " is already set. Skipping.")
         else:
             os.environ[envk] = v
+
 
 def oth_variable_name_modification(variable_name):
     """Transforms the variable name.
@@ -57,4 +60,3 @@ def oth_variable_name_modification(variable_name):
     """
     new_var_name = "OTHCTL_" + str.upper(variable_name)
     return new_var_name
-

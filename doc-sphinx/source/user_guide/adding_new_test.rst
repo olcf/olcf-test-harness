@@ -16,9 +16,9 @@ The following subsections define the constraints to the URL and directory struct
 Repository URL
 ^^^^^^^^^^^^^^
 
-If using the OTH to automatically clone an application from GitLab (e.g., ``--mode checkout``), the OTH requires one repository per application inside a subgroup matching **$OTHCTL_GIT_MACHINE_NAME**.
+If using the OTH to automatically clone an application from GitLab (``othctl checkout``), the OTH requires one repository per application inside a subgroup matching **$OTHCTL_GIT_MACHINE_NAME**.
 Since GitHub does not support subgroups, repositories hosted on GitHub must be cloned manually.
-If ``--mode checkout`` is not used, then the OTH does not enforce any specific Git repository constraints.
+If ``othctl checkout`` is not used, then the OTH does not enforce any specific Git repository constraints.
 
 .. _repository-structure:
 
@@ -116,12 +116,6 @@ YAML is the preferred file format starting in v3.2 of the OTH.
             check_cmd = ./check_hello_mpi_c.sh 
 
             #### Optional built-in replacements:
-            # Set to 1 if you want to allow this test to be resubmitted automatically with ``othctl run --mode start ...``
-            resubmit = 0
-            # Used in conjunction with resubmit argument to limit total submissions/runs of a test (inclusive of initial run)
-            # Set to 0 (or don't define) for indefinite resubmissions
-            max_submissions = 3 
-
             # Some build processes will auto-generate a job script, so you can optionally disable the OTH's batch script generation:
             #use_batch_template = 0
 
@@ -179,12 +173,6 @@ YAML is the preferred file format starting in v3.2 of the OTH.
                 check_cmd: ./check_{my_job_name}.sh 
 
                 #### Optional built-in replacements:
-                # Set to 1 if you want to allow this test to be resubmitted automatically with ``othctl run --mode start ...``
-                resubmit: 0
-                # Used in conjunction with resubmit argument to limit total submissions/runs of a test (inclusive of initial run)
-                # Set to 0 (or don't define) for indefinite resubmissions
-                max_submissions: 3 
-
                 # Some build processes will auto-generate a job script, so you can optionally disable the OTH's batch script generation:
                 #use_batch_template: 0
 
@@ -256,15 +244,23 @@ The OTH will generate the batch job script from the job script template by repla
 of the form ``__keyword__`` (or ``{{keyword}}`` for Jinja2) with the values specified in the test input file's replacements section.
 Additionally, the OTH automatically provides several replacement keywords for the job script to use, described below:
 
-* ``results_dir``: absolute path to the test's *Run_Archive* directory, which is where the job is launched from, and where it typically copies results to
-* ``working_dir``: absolute path to the test's *workdir* directory, which is where the test executable should be launched from
-* ``build_dir``: absolute path to the test's *build_directory* directory
+Variables:
+
+* ``results_dir``: absolute path to the run's directory in *Run_Archive*, which is where the job is launched from, and where it typically copies results to
+* ``working_dir``: absolute path to the run's *work_directory*, which is where the test executable should be launched from
+* ``build_dir``: absolute path to the run's *build_directory*
 * ``scripts_dir``: absolute path to the test's *Scripts* directory
-* ``harness_id``: the test's unique ID, derived from the timestamp that the test is launched at
-* ``log_execute_start``: the command to generate the ``binary_execute_start`` event
-* ``log_execute_end``: the command to generate the ``binary_execute_end`` event
+* ``harness_id``: the run ID, a UUID that names the run archive directory and identifies the run in the database
+* ``max_submissions``: how many more times the test may resubmit itself, from ``othctl run --max-resubmit`` (``-1`` for no limit)
 
 Generally, these should be used to set environment variables, as shown in the template below.
+
+Commands:
+
+* ``log_execute_start``: the command that records the start of the ``EXECUTE`` event
+* ``log_execute_end``: a command that records the end of the ``EXECUTE`` event. It takes the exit code of the executable as its argument and records ``SUCCESSFUL`` for ``0`` and ``FAILED`` otherwise. Without an argument it uses the exit status of the previous command
+* ``check_run``: the command that runs the check script, and the report script if there is one, and records the ``CHECK`` event and the metrics
+* ``resubmit_run``: the command that submits another run of this test, with the settings of this run and one less submission allowed. It does nothing when no submissions are left
 
 The job script template must be named appropriately to match the specific scheduler of the target machine AND *rgt_test_input.[yaml,ini]* file format, as detailed below.
 
@@ -324,8 +320,8 @@ In simple cases, there is little functional difference between the two templatin
             scontrol show hostnames &> job.nodes
             ldd $BUILD_DIR/bin/$EXECUTABLE &> ldd.log
     
-            # Tell the OTH to mark the binary_execute_start event
-            log_binary_execution_time.py --scriptsdir $SCRIPTS_DIR --uniqueid $HARNESS_ID --mode start
+            # Tell the OTH that the executable is starting
+            __log_execute_start__
     
             set -x
             srun -n __total_processes__ -N __nodes__ $BUILD_DIR/bin/$EXECUTABLE
@@ -333,8 +329,8 @@ In simple cases, there is little functional difference between the two templatin
             exit_code=$?
             set +x
     
-            # Tell the OTH to mark the binary_execute_end event
-            log_binary_execution_time.py --scriptsdir $SCRIPTS_DIR --uniqueid $HARNESS_ID --mode final
+            # Tell the OTH that the executable ended, and how
+            __log_execute_end__ $exit_code
     
             # Ensure we return to the starting directory.
             cd $SCRIPTS_DIR
@@ -345,17 +341,11 @@ In simple cases, there is little functional difference between the two templatin
             cp $BUILD_DIR/output_build*.txt $RESULTS_DIR
     
             # Check the final results.
-            check_executable_driver.py -p $RESULTS_DIR -i $HARNESS_ID
+            __check_run__
     
-            # Resubmit if needed:
-            # If you always want tests to resubmit if ``.kill_test`` is not present,
-            # then remove the conditional around calling ``test_harness_driver.py``.
-            case __resubmit__ in
-                0)
-                echo "No resubmit";;
-                1)
-                test_harness_driver.py -r __max_submissions__ ;;
-            esac
+            # Resubmit if needed: this does nothing when no submissions are left.
+            # Remove the line to never resubmit.
+            __resubmit_run__
 
             exit $exit_code
 
@@ -395,8 +385,8 @@ In simple cases, there is little functional difference between the two templatin
             scontrol show hostnames &> job.nodes
             ldd $BUILD_DIR/bin/$EXECUTABLE &> ldd.log
     
-            # Tell the OTH to generate the binary_execute_start event
-            log_binary_execution_time.py --scriptsdir $SCRIPTS_DIR --uniqueid $HARNESS_ID --mode start
+            # Tell the OTH that the executable is starting
+            {{log_execute_start}}
     
             set -x
             srun -n {{total_processes}} -N {{nodes}} $BUILD_DIR/bin/$EXECUTABLE
@@ -404,8 +394,8 @@ In simple cases, there is little functional difference between the two templatin
             exit_code=$?
             set +x
     
-            # Tell the OTH to generate the binary_execute_end event
-            log_binary_execution_time.py --scriptsdir $SCRIPTS_DIR --uniqueid $HARNESS_ID --mode final
+            # Tell the OTH that the executable ended, and how
+            {{log_execute_end}} $exit_code
     
             # Ensure we return to the starting directory.
             cd $SCRIPTS_DIR
@@ -416,17 +406,11 @@ In simple cases, there is little functional difference between the two templatin
             cp $BUILD_DIR/output_build*.txt $RESULTS_DIR
     
             # Check the final results.
-            check_executable_driver.py -p $RESULTS_DIR -i $HARNESS_ID
+            {{check_run}}
     
-            # Resubmit if needed:
-            # If you always want tests to resubmit if ``.kill_test`` is not present,
-            # then remove the conditional around calling ``test_harness_driver.py``.
-            case {{resubmit}} in
-                0)
-                echo "No resubmit";;
-                1)
-                test_harness_driver.py -r {{max_submissions}} ;;
-            esac
+            # Resubmit if needed: this does nothing when no submissions are left.
+            # Remove the line to never resubmit.
+            {{resubmit_run}}
 
             exit $exit_code
 
@@ -448,9 +432,9 @@ so it must be called by the absolute path in the job script, e.g. **$BUILD_DIR/$
 
 .. note::
 
-    The local scheduler that can be enabled with ``run_local = 1`` in the *rgt_test_input.{yaml,ini}* automatically
-    performs all OTH functions such as ``check_executable_driver.py`` and ``log_binary_execute.py``, and should not
-    be paired with resubmission logic (e.g., calling ``test_harness_driver.py -r``).
+    The local scheduler, enabled with ``run_local = 1`` in the *rgt_test_input.{yaml,ini}*, runs the generated batch script
+    directly from the run's directory instead of submitting it, and saves its output to *output.txt*.
+    Its template uses the same replacement keywords as the other schedulers' templates.
 
 
 Check Script
@@ -573,9 +557,6 @@ The module environment and build scripts will also be the same for both tests, s
     echo '#!/bin/bash
     # As an example, we do a ``module reset`` here
     module reset
-    # If you loaded the OTH by the module, you need to re-load the module
-    #module use $OLCF_HARNESS_DIR/modulefiles
-    #module load olcf_harness
     # Now, we load a basic gcc and openmpi
     module load gcc
     module load openmpi
@@ -616,8 +597,6 @@ Below is a file that can be used for the *rgt_test_input.yaml*, with discussion 
         build_cmd: ./build.sh
         # check.sh is in ${SCRIPTS_DIR}/check.sh
         check_cmd: './check.sh {nnodes}'
-        # Don't allow resubmissions to start, since this is a very simple & quick check
-        resubmit: 0
 
 Notice that the only lines specific to this particular test are up in the ``variables`` section: *nnodes*.
 This should help us re-use as much code as possible for the 2-node test.
@@ -665,16 +644,17 @@ Moving from 1 to 2 nodes shouldn't have to change much about the job template, s
     scontrol show hostnames > job.nodes
     
     # Run the executable.
-    log_binary_execution_time.py --scriptsdir $SCRIPTS_DIR --uniqueid $HARNESS_ID --mode start
+    {{log_execute_start}}
     
     # We use ${SLURM_NNODES} over __nodes__ because it's good to ensure that SLURM_NNODES is correct, since users will use that
     set -x
     {% for ppn in ppn_list %}
     srun -N ${SLURM_NNODES} -n $((${SLURM_NNODES}*{{ppn}})) --ntasks-per-node={{ppn}} $BUILD_DIR/$EXECUTABLE |& tee -a stdout.txt
     {% endfor %}
+    exit_code=$?
     set +x
     
-    log_binary_execution_time.py --scriptsdir $SCRIPTS_DIR --uniqueid $HARNESS_ID --mode final
+    {{log_execute_end}} $exit_code
     
     # Ensure we return to the starting directory.
     cd $SCRIPTS_DIR
@@ -685,17 +665,11 @@ Moving from 1 to 2 nodes shouldn't have to change much about the job template, s
     cp $BUILD_DIR/output_build*.txt $RESULTS_DIR
     
     # Check the final results -- this will call your command specified by `check_cmd`
-    check_executable_driver.py -p $RESULTS_DIR -i $HARNESS_ID
+    {{check_run}}
     
-    # Resubmit if needed:
-    # If you always want tests to resubmit if ``.kill_test`` is not present,
-    # then remove the conditional around calling ``test_harness_driver.py``.
-    case {{resubmit}} in
-        0)
-           echo "No resubmit";;
-        1)
-           test_harness_driver.py -r {{max_submissions}} ;;
-    esac
+    # Resubmit if needed: this does nothing when no submissions are left.
+    # Remove the line to never resubmit.
+    {{resubmit_run}}
 
 
 This job script will leave the output from the application in a file named ``stdout.txt`` in ``$WORK_DIR`` (which the batch script also copies back to ``$RESULTS_DIR``).
@@ -784,26 +758,12 @@ Then, within the job script template:
 
     export MY_ENV_VAR="__my_custom_variable__"
 
-If the job script template requires an environment variable that is set by the harness (ie, **OTHCTL_MACHINE_NAME**),
-it may be best to define a replacement in the test input file that inherits the value of the environment variable using ``<obtain_from_environment>`` like so:
-
-.. code-block:: bash
-
-    # Internal name modification translates `machine_name` to `OTHCTL_MACHINE`
-    machine = <obtain_from_environment>
-
-Then, in the job script, re-define the environment variable:
-
-.. code-block:: bash
-
-    export OTHCTL_MACHINE="__machine_name__"
-
 The same feature cannot be used in the build script, which leads to the next best practice, checking for expected environment variables.
 
 Check for expected environment variables
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Following on the last best practice, if the harness or environment script define any environment variables required in the build and job scripts,
+Following on the last best practice, if the environment script define any environment variables required in the build and job scripts,
 the scripts should check that those are set and return an error if they are not.
 This increases the reusability of the scripts outside of the test harness and aids debugging.
 

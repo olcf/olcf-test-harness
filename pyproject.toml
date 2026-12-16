@@ -44,18 +44,8 @@ path = "oth/__init__.py"
 target-version = "py37"
 include = [
     "tests/*",
-    "oth/cli/*",
-    "oth/config.py",
-    "oth/db/*",
-    "oth/job/*",
-    "oth/libraries/output_hub/*",
-    "oth/libraries/repositories/*",
-    "oth/libraries/check_run.py",
-    "oth/libraries/event_files.py",
-    "oth/libraries/input_files.py",
-    "oth/libraries/layout_of_apps_directory.py",
-    "oth/libraries/rgt_test.py",
-    "oth/schedulers/*"
+    "oth/*",
+    "scripts/*.py",
 ]
 
 [tool.ruff.lint]
@@ -85,23 +75,14 @@ ignore = [
     "FA100",   # `from __future__ import annotations` is not required
     "RUF005",  # collection literal concatenation
     "RUF012",  # mutable class attributes
+    "SIM105",  # contextlib.suppress instead of try/except/pass
 ]
 
 [tool.mypy]
 files = [
     "tests",
-    "oth/cli",
-    "oth/config.py",
-    "oth/db",
-    "oth/job",
-    "oth/libraries/check_run.py",
-    "oth/libraries/event_files.py",
-    "oth/libraries/input_files.py",
-    "oth/libraries/layout_of_apps_directory.py",
-    "oth/libraries/output_hub",
-    "oth/libraries/repositories",
-    "oth/libraries/rgt_test.py",
-    "oth/schedulers"
+    "oth",
+    "scripts",
 ]
 ignore_missing_imports = true
 warn_unused_ignores = true

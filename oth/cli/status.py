@@ -72,7 +72,7 @@ def status(args: ap.Namespace) -> None:
         while True:
             if time.monotonic() >= next_refresh:
                 next_refresh = time.monotonic() + args.watch
-                updated = datetime.now().strftime("%H:%M:%S")
+                updated = datetime.now(timezone.utc).astimezone().strftime("%H:%M:%S")
                 header = f"Every {args.watch:g}s, updated {updated}, Ctrl-C to quit"
                 table = _render(db, args)
             _draw(f"{header}\n\n{table}", tty)

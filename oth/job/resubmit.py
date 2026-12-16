@@ -63,9 +63,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         get_config().set_config_override("reuse_build_from", build)
 
     remaining = args.max_resubmit if args.max_resubmit < 0 else args.max_resubmit - 1
-    return run_test(
-        args.application, args.test, max_resubmit=remaining
-    )
+    return run_test(args.application, args.test, max_resubmit=remaining)
 
 
 if __name__ == "__main__":

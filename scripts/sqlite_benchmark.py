@@ -21,6 +21,7 @@ SYNCHRONOUS_VALUES = {
     "EXTRA",
 }
 
+
 def configure_connection(conn, journal_mode, synchronous):
     """
     Configure both settings for this connection.
@@ -29,18 +30,18 @@ def configure_connection(conn, journal_mode, synchronous):
     WAL persists across database reopenings; other modes should not be
     assumed to persist.
     """
-    actual_mode = conn.execute(
-        f"PRAGMA journal_mode={journal_mode}"
-    ).fetchone()[0].upper()
+    actual_mode = (
+        conn.execute(f"PRAGMA journal_mode={journal_mode}").fetchone()[0].upper()
+    )
 
     if actual_mode != journal_mode:
         raise RuntimeError(
-            f"Requested journal_mode={journal_mode}, "
-            f"but SQLite selected {actual_mode}"
+            f"Requested journal_mode={journal_mode}, but SQLite selected {actual_mode}"
         )
 
     # synchronous is connection-specific.
     conn.execute(f"PRAGMA synchronous={synchronous}")
+
 
 def remove_database_files(database):
     for path in (database, f"{database}-wal", f"{database}-shm"):
@@ -49,17 +50,16 @@ def remove_database_files(database):
         except FileNotFoundError:
             pass
 
+
 def initialize_database(database, journal_mode, synchronous):
     conn = sqlite3.connect(database)
     try:
         configure_connection(conn, journal_mode, synchronous)
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS items "
-            "(id INTEGER PRIMARY KEY)"
-        )
+        conn.execute("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY)")
         conn.commit()
     finally:
         conn.close()
+
 
 def benchmark_same_connection(
     database,
@@ -84,6 +84,7 @@ def benchmark_same_connection(
 
     return time.perf_counter() - start
 
+
 def benchmark_new_connection(
     database,
     count,
@@ -105,6 +106,7 @@ def benchmark_new_connection(
             conn.close()
 
     return time.perf_counter() - start
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -179,6 +181,7 @@ def main():
     print(f"inserts:       {args.count}")
     print(f"elapsed:       {elapsed:.4f} seconds")
     print(f"inserts/sec:   {args.count / elapsed:,.0f}")
+
 
 if __name__ == "__main__":
     main()

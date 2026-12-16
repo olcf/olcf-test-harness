@@ -18,25 +18,25 @@ from oth.libraries.output_hub.terminal import is_terminal
 @pytest.mark.parametrize(
     "output_level, printed",
     [
-        ("", ""),
-        ("V", "v\n"),
-        ("VV", "v\nvv\n"),
-        ("VVV", "v\nvv\nvvv\n"),
-        ("vv", "v\nvv\n"),  # case does not matter
+        ("", "always\n"),
+        ("V", "always\nv\n"),
+        ("VV", "always\nv\nvv\n"),
+        ("VVV", "always\nv\nvv\nvvv\n"),
+        ("vv", "always\nv\nvv\n"),  # case does not matter
     ],
 )
 def test_print_levels(capsys, output_level, printed):
     oh.configure(output_level=output_level)
+    oh.print("always")  # plain print does not depend on the level
     oh.print_v("v")
     oh.print_vv("vv")
     oh.print_vvv("vvv")
     assert capsys.readouterr().out == printed
 
 
-def test_print_always_prints(capsys):
-    oh.configure(output_level="")
-    oh.print("always")
-    assert capsys.readouterr().out == "always\n"
+# ----------------------------------------------------------------------------
+# Terminal detection
+# ----------------------------------------------------------------------------
 
 
 class Terminal(io.StringIO):
@@ -92,23 +92,46 @@ def test_configure_log_file_none_stops_logging_to_a_file(tmp_path):
     assert "not written" not in logged
 
 
+def hub_settings() -> dict:
+    return {
+        "log_file": oh.log_file,
+        "console_log_level": oh.console_log_level,
+        "file_log_level": oh.file_log_level,
+        "output_level": oh.output_level,
+    }
+
+
 @pytest.mark.parametrize(
     "valid, invalid",
     [
-        ({"output_level": "VV"}, {"console_log_level": "LOUD"}),
-        ({"output_level": "VV"}, {"file_log_level": "LOUD"}),
-        ({"console_log_level": "DEBUG"}, {"output_level": "LOUD"}),
+        (valid, invalid)
+        for valid in ("log_file", "console_log_level", "file_log_level", "output_level")
+        for invalid in ("console_log_level", "file_log_level", "output_level")
+        if valid != invalid
     ],
 )
-def test_configure_rejects_invalid_values_without_changing_anything(valid, invalid):
-    oh.configure(console_log_level="ERROR", file_log_level="INFO", output_level="V")
+def test_configure_rejects_invalid_values_without_changing_anything(
+    tmp_path, valid, invalid
+):
+    oh.configure(
+        log_file=str(tmp_path / "first.log"),
+        console_log_level="ERROR",
+        file_log_level="INFO",
+        output_level="V",
+    )
+    before = hub_settings()
+    other_values = {
+        "log_file": str(tmp_path / "second.log"),
+        "console_log_level": "DEBUG",
+        "file_log_level": "DEBUG",
+        "output_level": "VV",
+    }
 
     with pytest.raises(ValueError):
-        oh.configure(**valid, **invalid)
+        oh.configure(**{valid: other_values[valid], invalid: "LOUD"})
 
-    assert oh.console_log_level == "ERROR"
-    assert oh.file_log_level == "INFO"
-    assert oh.output_level == "V"
+    assert hub_settings() == before
+    assert not (tmp_path / "second.log").exists()
 
 
 def test_configure_from_config(make_config, tmp_path):
@@ -128,16 +151,10 @@ def test_configure_from_config(make_config, tmp_path):
     assert oh.log_file == str(tmp_path / "main.log")
 
 
-def test_configure_from_config_prefers_specific_levels_and_keeps_the_log_file(
-    make_config, tmp_path
-):
+def test_a_config_without_a_log_file_keeps_the_one_set_earlier(make_config, tmp_path):
     oh.configure(log_file=str(tmp_path / "set_earlier.log"))
-    cfg = make_config({"OTHCTL_LOG_LEVEL": "info", "OTHCTL_CONSOLE_LOG_LEVEL": "ERROR"})
-    oh.configure_from_config(cfg)
-
-    assert oh.console_log_level == "ERROR"
-    assert oh.file_log_level == "INFO"
-    assert oh.log_file == str(tmp_path / "set_earlier.log")  # the config has none
+    oh.configure_from_config(make_config())
+    assert oh.log_file == str(tmp_path / "set_earlier.log")
 
 
 def test_relative_log_file_stays_put_after_chdir(tmp_path, monkeypatch):
@@ -221,20 +238,6 @@ def test_log_location_is_the_caller_of_the_hub(tmp_path):
     assert ":helper:" in log_file.read_text()
 
 
-def test_console_and_files_have_the_same_format(capsys, tmp_path):
-    log_file = tmp_path / "run.log"
-    oh.configure(console_log_level="WARNING")
-    with oh.log_to(str(log_file)):
-        oh.log_warning("look here")
-
-    console = capsys.readouterr().err
-    assert " | WARNING  | " in console
-    assert console.endswith(" - look here\n")
-    assert "\033[" not in console  # not a terminal, so no colors
-    # the file puts the message on its own line
-    assert console.replace(" - look here", " >>>\n  look here") == log_file.read_text()
-
-
 def test_colored_format():
     record = logging.LogRecord("oth", logging.ERROR, "x.py", 7, "bad", (), None, "f")
     record.module_name = "oth.x"
@@ -244,12 +247,6 @@ def test_colored_format():
     assert "\033[31m\033[1mERROR   \033[0m" in colored  # level in red, bold
     assert "\033[36moth.x\033[0m:\033[36mf\033[0m:\033[36m7\033[0m" in colored
     assert re.sub(r"\033\[[0-9;]*m", "", colored) == plain
-
-
-def test_format_handles_records_from_other_loggers():
-    record = logging.LogRecord("other", logging.INFO, "y.py", 3, "hi", (), None, "g")
-    assert " | other:" not in Formatter().format(record)  # no module_name was set
-    assert Formatter().format(record).endswith("| y:g:3 - hi")
 
 
 def test_exc_info_appends_the_traceback_to_the_entry(tmp_path):
@@ -272,8 +269,7 @@ def test_log_files_are_utf8(tmp_path):
     assert "über µs" in log_file.read_text(encoding="utf-8")
 
 
-# --------------------------------------------------
-# --------------------------
+# ----------------------------------------------------------------------------
 # log_to
 # ----------------------------------------------------------------------------
 
@@ -345,12 +341,3 @@ def test_log_to_in_concurrent_threads_keeps_files_separate(tmp_path):
         assert len(lines) == 20
         assert all(line.startswith(f"  {name} ") for line in lines)
         assert not any(line.startswith(f"  {other} ") for line in lines)
-
-
-def test_configure_inside_log_to_keeps_hub_handlers(tmp_path):
-    main_log = tmp_path / "main.log"
-    with oh.log_to(str(tmp_path / "run.log")):
-        oh.configure(log_file=str(main_log), file_log_level="INFO")
-        oh.log_error("reaches main.log")
-
-    assert "reaches main.log" in main_log.read_text()

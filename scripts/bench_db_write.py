@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stress-test an OTH database backend under concurrent writers.
 
-Each worker simulates test runs: one run record, a STARTED and COMPLETED event
+Each worker simulates test runs: one run record, a STARTED and SUCCESSFUL event
 for each of the four stages, one metrics record and one completion (11 writes
 per run). The
 report gives write throughput, latency percentiles and errors, then reads every
@@ -41,7 +41,7 @@ import time
 from collections import Counter
 from contextlib import closing, suppress
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, Type
 
 from oth.config import OthctlRuntimeConfig, set_config
 from oth.db import (
@@ -56,9 +56,13 @@ from oth.db import (
 from oth.db.schema import DatabaseBackend, DatabaseError
 from oth.db.sqlite import SQLiteDatabase
 from oth.db.text_file import TextFileDatabase
+from oth.libraries.output_hub import oh
 
-STATES: Tuple[EventState, ...] = (EventState.STARTED, EventState.COMPLETED)
+STATES: Tuple[EventState, ...] = (EventState.STARTED, EventState.SUCCESSFUL)
 EVENTS_PER_RUN: int = len(EventName) * len(STATES)
+
+
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 # To add a backend, subclass Backend and add it to BACKENDS.
@@ -67,12 +71,14 @@ class Backend:
 
     key: str = ""
     prefix: str = ""  # config key prefix: OTHCTL_DB_<prefix>_*
+    log_level: str = "WARNING"  # set from --log-level
 
     @classmethod
     def environ(cls, path: Path) -> Dict[str, str]:
         enabled = {"SQLITE": "0", "TF": "0"}
         enabled[cls.prefix] = "1"
         return {
+            "OTHCTL_LOG_LEVEL": cls.log_level,
             "OTHCTL_MACHINE": "minimal_machine",
             "OTHCTL_SCHEDULER_TYPE": "slurm",
             "OTHCTL_PATH_TO_TESTS": "/tmp/oth-tests",
@@ -107,7 +113,9 @@ class SQLiteBackend(Backend):
 
     @classmethod
     def open(cls, path: Path) -> DatabaseBackend:
-        set_config(OthctlRuntimeConfig(environ=cls.environ(path)))
+        cfg = OthctlRuntimeConfig(environ=cls.environ(path))
+        set_config(cfg)
+        oh.configure_from_config(cfg)
         return SQLiteDatabase()
 
     @classmethod
@@ -135,7 +143,9 @@ class TextFileBackend(Backend):
 
     @classmethod
     def open(cls, path: Path) -> DatabaseBackend:
-        set_config(OthctlRuntimeConfig(environ=cls.environ(path)))
+        cfg = OthctlRuntimeConfig(environ=cls.environ(path))
+        set_config(cfg)
+        oh.configure_from_config(cfg)
         return TextFileDatabase()
 
     @classmethod
@@ -157,7 +167,9 @@ class TextFileBackend(Backend):
         return not path.exists() or not any(path.iterdir())
 
 
-BACKENDS: Dict[str, type] = {b.key: b for b in (SQLiteBackend, TextFileBackend)}
+BACKENDS: Dict[str, Type[Backend]] = {
+    b.key: b for b in (SQLiteBackend, TextFileBackend)
+}
 
 
 def _unlink(path: Path) -> None:
@@ -170,7 +182,7 @@ def results_dir(path: Path) -> Path:
     return path.parent / (path.name + ".bench")
 
 
-def wipe_all(backend: type, path: Path) -> None:
+def wipe_all(backend: Type[Backend], path: Path) -> None:
     backend.wipe(path)
     out = results_dir(path)
     if out.is_dir():
@@ -192,7 +204,7 @@ def worker(args: argparse.Namespace) -> None:
     label = f"{socket.gethostname()}-{os.getpid()}"
     latencies: List[float] = []
     errors: Counter = Counter()
-    acked: List[Dict] = []
+    acked: List[Dict[str, Any]] = []
 
     wall_start = time.perf_counter()
     db = BACKENDS[args.backend].open(args.path)
@@ -200,7 +212,7 @@ def worker(args: argparse.Namespace) -> None:
         run = Run("bench", "stress", "/src", "/run", "/build", "u", label, "m")
         if not timed(latencies, errors, db.log_run, run):
             continue  # without its run, the other writes would only fail
-        entry = {
+        entry: Dict[str, Any] = {
             "run_id": str(run.run_id),
             "events": 0,
             "metrics": False,
@@ -223,9 +235,7 @@ def worker(args: argparse.Namespace) -> None:
             latencies,
             errors,
             db.log_completion,
-            Completion(
-                run.run_id, FinalState.SUCCESSFUL, job_id="12345", exit_code=0
-            ),
+            Completion(run.run_id, FinalState.SUCCESSFUL, job_id="12345", exit_code=0),
         )
         # a random pause per run keeps the workers from writing in lockstep
         time.sleep(random.uniform(*args.think))
@@ -259,7 +269,7 @@ def report(args: argparse.Namespace) -> int:
 
     latencies: List[float] = []
     errors: Counter = Counter()
-    acked: List[Dict] = []
+    acked: List[Dict[str, Any]] = []
     wall = 0.0
     for file in files:
         stats = json.loads(file.read_text())
@@ -332,6 +342,8 @@ def run_local(args: argparse.Namespace) -> int:
         "worker",
         "--backend",
         args.backend,
+        "--log-level",
+        args.log_level,
         "--path",
         str(args.path),
         "--runs",
@@ -360,6 +372,13 @@ def main() -> int:
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--backend", choices=sorted(BACKENDS), default="text_file")
         p.add_argument("--path", type=Path, required=True, help="database location")
+        p.add_argument(
+            "--log-level",
+            choices=LOG_LEVELS,
+            type=str.upper,
+            default="WARNING",
+            help="oth log level",
+        )
         if name in ("run", "worker"):
             p.add_argument("--runs", type=int, default=50, help="runs per worker")
             p.add_argument(
@@ -376,6 +395,7 @@ def main() -> int:
 
     args = parser.parse_args()
     args.path = args.path.resolve()
+    Backend.log_level = args.log_level
     if "think" in args and not 0 <= args.think[0] <= args.think[1]:
         parser.error("--think needs 0 <= MIN <= MAX")
     if args.command == "worker":

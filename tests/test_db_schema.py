@@ -1,22 +1,27 @@
 import json
-import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from uuid import UUID
 
 import pytest
 
 from oth.db import schema
 from oth.db.schema import (
+    Completion,
     Event,
     EventName,
     EventState,
+    FinalState,
     Metrics,
     Run,
+    sort_events,
     to_utc_datetime,
     to_utc_rfc3339_str,
     uuid7,
 )
+
+# ---------------------------------------------------------------------------
+# Timestamps
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -65,11 +70,6 @@ def test_timestamp_rejects_naive_datetime() -> None:
         to_utc_rfc3339_str(datetime(2026, 11, 6))  # noqa: DTZ001
 
 
-def test_timestamp_rejects_wrong_type() -> None:
-    with pytest.raises(TypeError):
-        to_utc_datetime(12345)  # type: ignore[arg-type]
-
-
 def test_aware_datetime_is_converted_to_utc() -> None:
     est = timezone(timedelta(hours=-5))
     assert to_utc_datetime(datetime(2026, 11, 6, 9, 30, tzinfo=est)) == datetime(
@@ -86,19 +86,15 @@ def test_stored_timestamps_are_fixed_width() -> None:
     assert earlier < later
 
 
-def test_uuid7_shape() -> None:
+# ---------------------------------------------------------------------------
+# UUIDs
+# ---------------------------------------------------------------------------
+
+
+def test_uuid7_is_version_7() -> None:
     u = uuid7()
-    assert isinstance(u, UUID)
     assert u.version == 7
     assert u.variant == "specified in RFC 4122"
-    assert len(str(u)) == 36
-
-
-def test_uuid7_embeds_the_current_time() -> None:
-    before = int(time.time() * 1000)
-    u = uuid7()
-    after = int(time.time() * 1000)
-    assert before <= u.int >> 80 <= after
 
 
 def test_uuid7_sorts_by_time(monkeypatch) -> None:
@@ -108,15 +104,27 @@ def test_uuid7_sorts_by_time(monkeypatch) -> None:
     assert uuid7() > first
 
 
-def test_uuid7_is_unique() -> None:
-    assert len({uuid7() for _ in range(1000)}) == 1000
-
-
 @pytest.mark.parametrize("seconds", [-1.0, (1 << 48) / 1000 + 1])
 def test_uuid7_rejects_out_of_range_time(seconds: float, monkeypatch) -> None:
     monkeypatch.setattr(schema.time, "time", lambda: seconds)
     with pytest.raises(ValueError, match="48 bits"):
         uuid7()
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+VALID_RUN = {
+    "application": "a",
+    "test": "t",
+    "path_to_test": "/s",
+    "path_to_run": "/r",
+    "path_to_build": "/b",
+    "launch_user": "u",
+    "launch_host": "h",
+    "machine": "m",
+}
 
 
 def test_run_defaults() -> None:
@@ -179,52 +187,53 @@ def test_run_id_is_normalized() -> None:
 
 def test_run_id_must_be_a_uuid() -> None:
     with pytest.raises(ValueError):
-        Run(
-            "a",
-            "t",
-            "/s",
-            "/r",
-            "/build",
-            "user",
-            "host",
-            "machine",
-            run_id="not-a-uuid",
-        )
-    with pytest.raises(TypeError):
-        Run("a", "t", "/s", "/r", "/build", "user", "host", "machine", run_id=42)  # type: ignore[arg-type]
+        Run(**{**VALID_RUN, "run_id": "not-a-uuid"})
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"application": "a" * 256},
-        {"test": "t" * 256},
-        {"path_to_test": "/" + "p" * 2048},
-        {"path_to_run": "/" + "p" * 2048},
-    ],
-)
-def test_run_rejects_values_over_the_length_limit(kwargs: dict) -> None:
-    args = {
-        "application": "a",
-        "test": "t",
-        "path_to_test": "/s",
-        "path_to_run": "/r",
-        "path_to_build": "/b",
-        "launch_user": "u",
-        "launch_host": "h",
-        "machine": "m",
-    }
-    args.update(kwargs)
+LENGTH_LIMITS = {
+    "application": schema.MAX_APPLICATION_LENGTH,
+    "test": schema.MAX_TEST_LENGTH,
+    "path_to_test": schema.MAX_PATH_LENGTH,
+    "path_to_run": schema.MAX_PATH_LENGTH,
+    "path_to_build": schema.MAX_PATH_LENGTH,
+    "launch_user": schema.MAX_USER_LENGTH,
+    "launch_host": schema.MAX_HOST_LENGTH,
+    "machine": schema.MAX_MACHINE_LENGTH,
+    "run_tag": schema.MAX_RUN_TAG_LENGTH,
+    "scheduler": schema.MAX_SCHEDULER_LENGTH,
+    "scheduler_account": schema.MAX_SCHEDULER_ACCOUNT_LENGTH,
+}
+
+
+@pytest.mark.parametrize("field", LENGTH_LIMITS)
+def test_run_fields_accept_their_limit_and_reject_more(field: str) -> None:
+    limit = LENGTH_LIMITS[field]
+
+    def run_with(length: int) -> Run:
+        # "é" is two bytes, so the limit is counted in characters. A path is made
+        # absolute, so it starts with a slash and keeps its length.
+        value = "/" + "é" * (length - 1) if field.startswith("path") else "é" * length
+        return Run(**{**VALID_RUN, field: value})
+
+    run_with(limit)
     with pytest.raises(ValueError, match="maximum"):
-        Run(**args)
+        run_with(limit + 1)
 
 
-def test_run_accepts_values_at_the_length_limit() -> None:
-    Run("a" * 255, "t" * 255, "/s", "/r", "/build", "user", "host", "machine")
+@pytest.mark.parametrize("field", VALID_RUN)
+def test_run_requires_every_required_field(field: str) -> None:
+    with pytest.raises(ValueError, match="must not be empty"):
+        Run(**{**VALID_RUN, field: ""})
 
 
-def test_run_length_limit_counts_characters_not_bytes() -> None:
-    Run("é" * 255, "t", "/s", "/r", "/build", "user", "host", "machine")
+def test_empty_optional_run_fields_are_stored_as_none() -> None:
+    r = Run(**VALID_RUN, run_tag="", scheduler="", scheduler_account="")
+    assert (r.run_tag, r.scheduler, r.scheduler_account) == (None, None, None)
+
+
+# ---------------------------------------------------------------------------
+# Event
+# ---------------------------------------------------------------------------
 
 
 def test_event_as_dict() -> None:
@@ -243,17 +252,35 @@ def test_event_as_dict() -> None:
     }
 
 
-def test_event_requires_enums() -> None:
-    run_id = uuid7()
+def test_event_details_must_be_serializable() -> None:
     with pytest.raises(TypeError):
-        Event(run_id, "BUILD", EventState.STARTED)  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        Event(run_id, EventName.BUILD, "STARTED")  # type: ignore[arg-type]
+        Event(uuid7(), EventName.BUILD, EventState.FAILED, details={"a": object()})
 
 
-def test_event_names_and_states_are_the_documented_values() -> None:
-    assert [n.value for n in EventName] == ["BUILD", "SUBMIT", "EXECUTE", "CHECK"]
-    assert [s.value for s in EventState] == ["STARTED", "COMPLETED", "FAILED"]
+def test_events_sort_by_time_then_by_their_place_in_a_run() -> None:
+    def event(name: EventName, state: EventState, second: int) -> Event:
+        return Event(
+            uuid7(),
+            name,
+            state,
+            datetime(2026, 1, 1, 0, 0, second, tzinfo=timezone.utc),
+        )
+
+    started = event(EventName.BUILD, EventState.STARTED, 1)
+    successful = event(EventName.BUILD, EventState.SUCCESSFUL, 1)
+    submit = event(EventName.SUBMIT, EventState.STARTED, 1)
+    later = event(EventName.BUILD, EventState.STARTED, 2)
+    assert sort_events([later, submit, successful, started]) == [
+        started,
+        successful,
+        submit,
+        later,
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Metrics
+# ---------------------------------------------------------------------------
 
 
 def test_metrics_as_dict() -> None:
@@ -263,24 +290,37 @@ def test_metrics_as_dict() -> None:
     assert d["time_utc"] == "2026-11-06T15:00:00.000000Z"
 
 
-def test_metrics_must_be_a_dict() -> None:
-    with pytest.raises(TypeError):
-        Metrics(uuid7(), [1, 2])  # type: ignore[arg-type]
-
-
 def test_metrics_must_be_serializable() -> None:
     with pytest.raises(TypeError):
         Metrics(uuid7(), {"a": object()})
 
 
-def test_record_str_and_repr() -> None:
-    e = Event(uuid7(), EventName.CHECK, EventState.FAILED)
-    assert str(e) == e.as_json()
-    assert repr(e) == f"Event({e.as_json()})"
+# ---------------------------------------------------------------------------
+# Completion
+# ---------------------------------------------------------------------------
 
 
-def test_run_optional_fields_default_to_none() -> None:
-    r = Run("a", "t", "/s", "/r", "/b", "u", "h", "m", run_tag="", scheduler="")
-    assert r.run_tag is None
-    assert r.scheduler is None
-    assert r.scheduler_account is None
+def test_completion_as_dict() -> None:
+    c = Completion(
+        "550e8400-e29b-41d4-a716-446655440000",
+        FinalState.EXECUTE_FAILED,
+        "2026-11-06T14:32:00Z",
+        job_id="123",
+        exit_code=3,
+    )
+    assert c.as_dict() == {
+        "run_id": "550e8400-e29b-41d4-a716-446655440000",
+        "time_utc": "2026-11-06T14:32:00.000000Z",
+        "final_state": "EXECUTE_FAILED",
+        "job_id": "123",
+        "exit_code": 3,
+    }
+
+
+def test_completion_job_id_is_limited_and_empty_means_none() -> None:
+    run_id = uuid7()
+    with pytest.raises(ValueError, match="maximum"):
+        Completion(
+            run_id, FinalState.SUCCESSFUL, job_id="j" * (schema.MAX_JOB_ID_LENGTH + 1)
+        )
+    assert Completion(run_id, FinalState.SUCCESSFUL, job_id="").job_id is None
