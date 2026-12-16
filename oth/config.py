@@ -168,7 +168,7 @@ class OthctlRuntimeConfig:
         )
         self.db_tf_sqlite_archive_when = get(
             "OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN",
-            default="complete",
+            default="read",
             regex=r"^(manual|complete|read)$",
         )
 

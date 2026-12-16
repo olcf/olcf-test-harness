@@ -51,8 +51,8 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
     if new_run:
         try:
             run = Run(
-                application=apptest.getNameOfApplication(),
-                test=apptest.getNameOfSubtest(),
+                application=apptest.get_name_of_application(),
+                test=apptest.get_name_of_subtest(),
                 path_to_test=apptest.get_path_to_test(),
                 path_to_run=apptest.get_path_to_runarchive(),
                 path_to_build=apptest.get_path_to_workspace_build(),
