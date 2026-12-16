@@ -11,7 +11,7 @@ The following steps can be used to add support for a new system:
 
 1. Create a machine configuration file (e.g. *lyra.ini*, placed in *$OLCF_HARNESS_DIR/configs/lyra.ini*).
 2. Create the location of the repository that will hold all applications and tests for that particular machine
-    - This can be in a remote Git repository, but must also be a directory on the file system (which is then used as **Path_to_tests** in the input file)
+    - This can be in a remote Git repository, but must also be a directory on the file system (which is then used as **OTHCTL_PATH_TO_TESTS**)
 
 Creating a new machine configuration file is discussed below.
 The creation of new tests is discussed in :ref:`section_new_test`.
@@ -34,8 +34,9 @@ Below is an example of a minimal (no Git) set of environment variables to start 
     export OTHCTL_PATH_TO_TESTS=/my/path/to/apptests
     export OTHCTL_PATH_TO_SSPACE=/my/path/to/sspace
     export OTHCTL_USE_CONFIG_FILE=0
+    # Runs are recorded in a text-file database in the tests directory by default
 
-    othctl run -i rgt.inp --mode start stop
+    othctl run -i oth.inp
 
 
 See :ref:`env_vars_config` for a complete listing of available environment variables.
@@ -44,8 +45,6 @@ See :ref:`env_vars_config` for a complete listing of available environment varia
 Create a Basic Machine Configuration
 ------------------------------------
 
-All settings in the *machine.ini* file are directly used to set environment variables that can be used throughout the test.
-For example, **path_to_sspace** is used to set **OTHCTL_PATH_TO_SSPACE**, which could be used in a job script.
 The settings in the *machine.ini* file do not override existing environment variables.
 If **OTHCTL_PATH_TO_SSPACE** is set by the user, then the *machine.ini* file will not override it.
 See :ref:`env_vars_config` for a complete listing of available environment variables.
@@ -57,15 +56,15 @@ The below config is a common example of settings including scheduler, Git, and p
 .. code-block:: text
 
     [MachineDetails]
-    # Required variables ###################
-    machine_name = frontier
+    # Required by ``othctl run`` ############
+    # Name this file frontier.ini, and select it with OTHCTL_MACHINE=frontier
     machine_type = linux_x86_64  # does not imply x86 CPU, just a Unix-based OS
     # options: slurm, pbs, lsf, k8s, openshift
     scheduler_type = slurm
     # note, a local scheduler (e.g., ./<batchscript>) can be enabled by setting on a per-test basis in ``rgt_test_input.{ini,yaml}``
     # End required #########################
 
-    # This section is only required when ``--mode checkout`` is used
+    # This section is only required by ``othctl checkout``
     [ORNLGitLab]
     # Git is currently the only supported type of remote repository
     # OTH looks for:
@@ -83,7 +82,7 @@ The below config is a common example of settings including scheduler, Git, and p
     [DefaultPaths]
     # A path used for build and scratch space used while running. This will usually be overridden at run-time
     path_to_sspace = /default/path/to/scratch/space
-    # A path to where application repositories are cloned (can be overridden by 'Path_to_tests' in ``othctl run`` input file)
+    # A path to where application repositories are cloned, required by ``run``, ``checkout``, and ``create``
     path_to_tests = /some/path/to/my/applications
     # A string that can be used to identify tests run for a specific purpose (ie: 'summit_tshot_cuda11'). This will usually be overridden at run-time
     system_log_tag = frontier_test
@@ -93,6 +92,12 @@ The below config is a common example of settings including scheduler, Git, and p
     project_id = <default account for scheduler>
     # Any required flags to job scheduler (ie, ``-M clustername`` in Slurm)
     submit_args =
+
+    [Databases]
+    # Where runs are recorded. Both default to files in path_to_tests.
+    db_tf_enable = 1
+    db_sqlite_enable = 0
+    db_sqlite_path = /some/path/sqlite.db
 
 
 .. note::

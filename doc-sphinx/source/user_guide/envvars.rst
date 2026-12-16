@@ -2,154 +2,164 @@
 Environment Variables
 =====================
 
-.. toctree::
-   :maxdepth: 1
-
-The OLCF Test Harness (OTH) is extremely flexible and can be configured in a number of ways.
-There are a few command-line options, but many more environment variables.
-In addition to the environment variables used to configure the OTH behavior, the OTH sets several useful environment variables during a test.
-These environment variables are detailed below.
+The OLCF Test Harness (OTH) is configured with a machine configuration file and environment variables.
+A setting in the *machine.ini* file becomes the environment variable with the same name in upper case and the prefix ``OTHCTL_``
+(*path_to_sspace* is *OTHCTL_PATH_TO_SSPACE*); a variable that is set in the environment wins over the file.
+Every variable below can be given either way, except the ones that locate the file itself.
 
 .. note::
 
-    The ``<machine>.ini`` file can contain user-defined environment variables (such as ``mpi_version``, which sets ``OTHCTL_MPI_VERSION`` in the environment).
-    The only variables covered in this section are those ingested by the core harness code.
+    The *machine.ini* file can also hold user-defined settings (such as ``mpi_version``, which sets ``OTHCTL_MPI_VERSION``).
+    Only the variables read by the core harness code are covered here.
 
 .. _env_vars_config:
 
-Configuration Variables
-=======================
-
-There are many variables required to parameterize the OTH behavior.
-All but ONE of these can have default values provided through the ``<machine>ini`` file,
-which can be overridden by setting the environment variable prior to launching the harness.
-These variables are all available for use in the build, run, and check stages of an OTH job.
-These variables canl also be used as a replacement in the ``rgt_test_input.ini`` file by setting the variable name to ``<obtain_from_environment>``.
-For example, ``machine_name = <obtain_from_environment>`` will fetch the value from ``OTHCTL_MACHINE_NAME`` and use it while evaluating replacements.
-
 .. note::
 
-    If you re-run a test's job script outside of the harness, these variables will not all be set.
-    Consider using replacements with ``<obtain_from_environment>`` in your test's ini file to capture the value of a variable,
-    then explicitly set it using a replacement variable in the job script.
+    When a job runs, the OTH saves the settings of the harness that submitted it to *.oth.ini* in the run archive,
+    and the OTH commands in the job load it. Other ``OTHCTL_`` variables exported by the job take precedence over the file.
+    A job script you re-run by hand outside the harness does not have these variables in its environment.
 
-.. code-block::
+Core Settings
+=============
 
-    OTHCTL_MACHINE_NAME                Name of the system (can be different than OLCF_HARNESS_MACHINE).
-                                        Used for status file and database logging.
-    OTHCTL_CONFIG_FILE                 Path to an alternate machine configuration file.
-    OTHCTL_USE_CONFIG_FILE             If set to 0, disables loading of the machine.ini configuration file.
-    OTHCTL_MACHINE_TYPE                System architecture: 'linux_x86_64' or 'ibm_power9'.
-    OTHCTL_SCHEDULER_TYPE              Name of the scheduler: 'slurm' or 'pbs' or 'lsf' or 'none'.
-    OTHCTL_BATCH_QUEUE                 Which scheduler queue/partition to submit to.
-                                    NOTE: is overridden by `batch_queue` in a test's ini file.
-                                    To override a test's ini file, use `OTHCTL_SUBMIT_QUEUE`
-                                        For Slurm, this is enforced with `-p $OTHCTL_BATCH_QUEUE`
-                                        For LSF, this is enforced with `-q $OTHCTL_BATCH_QUEUE`
-                                        For PBS, this is enforced with `-q $OTHCTL_BATCH_QUEUE`
-    OTHCTL_PROJECT_ID                  Which project ID to use when submitting to the scheduler.
-                                    NOTE: is overridden by `proj_id` in a test's ini file.
-                                        For Slurm and PBS, this is enforced with `-A $OTHCTL_PROJECT_ID`
-                                        For LSF, this is enforced with `-P $OTHCTL_PROJECT_ID`
-    OTHCTL_SUBMIT_ARGS                 Provide additional flags to use when submitting to the scheduler
-    OTHCTL_SUBMIT_QUEUE                The highest-precedence specification of which scheduler queue/partition to submit to.
-    OTHCTL_SUBMIT_ACCT                 The highest-precedence specification of which project ID to submit to.
-    OTHCTL_LSF_SUBMIT_AS_STDIN         Controls whether the harness runs ``bsub script.lsf`` or ``bsub < script.lsf``. When set to 0, calls ``bsub script.lsf``.
+.. list-table::
+   :widths: 34 66
+   :header-rows: 1
 
-    OTHCTL_TYPE_OF_REPOSITORY          Type of repository to access/clone the code. Must be 'git' currently.
-    OTHCTL_GIT_REPS_BRANCH             Branch name to clone a Git repo from. Optional, default behavior is to clone default branch.
-    OTHCTL_GIT_DATA_TRANSFER_PROTOCOL  Protocol to use when communicating with Git. 'https' or 'ssh'.
-    OTHCTL_GIT_MACHINE_NAME            Name of machine to use for navigating the Git repo.
-                                        ie, a test system may use the same test as the corresponding production machine.
-    OTHCTL_GIT_APP_PARENT_DIR          Path from the root of the parent repo to find the machine name collections.
-    OTHCTL_GIT_SSH_SERVER_URL          URL for the SSH Git client
-    OTHCTL_GIT_HTTPS_SERVER_URL        URL for the HTTPS Git client
+   * - Variable
+     - Description
+   * - ``OTHCTL_MACHINE``
+     - Name of the machine, from letters, digits, and underscores (default: ``master``).
+       Selects *<machine>.ini* and is recorded as the ``machine`` of every run.
+   * - ``OTHCTL_CONFIG_FILE``
+     - Path to a machine configuration file. A bare file name is searched for in the current directory, then in *$OLCF_HARNESS_DIR/configs*.
+   * - ``OTHCTL_USE_CONFIG_FILE``
+     - Set to ``0`` to skip loading the configuration file.
+   * - ``OTHCTL_MACHINE_TYPE``
+     - Machine type (default: ``linux_x86_64``).
+   * - ``OTHCTL_SCHEDULER_TYPE``
+     - ``slurm``, ``pbs``, ``lsf``, ``k8s``, or ``openshift``. Required by ``othctl run``.
+   * - ``OTHCTL_PATH_TO_TESTS``
+     - The directory that holds the application repositories. Required by ``run``, ``checkout``, and ``create``.
+   * - ``OTHCTL_PATH_TO_SSPACE``
+     - The scratch directory for the build and work directories of runs.
+   * - ``OTHCTL_PATH_TO_RUN_ARCHIVE``
+     - The directory for run archives (default: ``OTHCTL_PATH_TO_TESTS``).
+   * - ``OTHCTL_SYSTEM_LOG_TAG``
+     - A label for the purpose of a launch.
+   * - ``OTHCTL_REUSE_BUILD_FROM``
+     - Path to an earlier build that the launched tests reuse. Usually set for you by ``--reuse-first-build`` or ``--reuse-build-from-id``.
+   * - ``OTHCTL_NODE_LOCATION_FILE``
+     - Path to a JSON file with the physical location of nodes (default: ``NONE``).
 
-    OTHCTL_PATH_TO_SSPACE              Path to the harness scratch directory (for work & build spaces).
-    OTHCTL_PATH_TO_TESTS               Path to the directory containing application repositories (can be used in place of 'Path_to_tests' in ``othctl run`` input file).
-    OTHCTL_SYSTEM_LOG_TAG              A tag describing the purpose of the test launch. Used in status file & database logging.
-    OTHCTL_REUSE_BUILD_FROM            Path to a pre-existing build compatible with the currently-launching tests.
-                                        Preferred usage is to use the `--reuse-first-build` flag of `othctl run`, which
-                                        will internally set this variable to reuse the first build for resubmitted tests.
-                                        The `--reuse-build-from-id` flag is also available to specify a test ID to use
-                                        the build from.
+Queueing
+--------
 
+.. list-table::
+   :widths: 34 66
+   :header-rows: 1
 
-.. _env_vars_run:
+   * - Variable
+     - Description
+   * - ``OTHCTL_BATCH_QUEUE``
+     - The queue or partition to submit to. A test's ``batch_queue`` replaces it, and ``OTHCTL_SUBMIT_QUEUE`` replaces both.
+       Slurm: ``-p``. PBS and LSF: ``-q``.
+   * - ``OTHCTL_PROJECT_ID``
+     - The project to submit under. A test's ``project_id`` replaces it, and ``OTHCTL_SUBMIT_ACCT`` replaces both.
+       Slurm and PBS: ``-A``. LSF: ``-P``.
+   * - ``OTHCTL_SUBMIT_QUEUE``, ``OTHCTL_SUBMIT_ACCT``
+     - The highest-priority queue and project, which override the test's own settings.
+   * - ``OTHCTL_SUBMIT_ARGS``
+     - Extra flags for the submit command, for example ``-M clustername`` for Slurm.
+   * - ``OTHCTL_LSF_SUBMIT_AS_STDIN``
+     - ``1`` runs ``bsub < script.lsf`` and ``0`` (default) runs ``bsub script.lsf``.
 
-Run-Time Variables
-=====================
+Git Repositories
+----------------
 
-The OLCF Test Harness also SETS many variables in the scheduler job.
-These variables cannot be used by the ``rgt_test_input.ini`` file via ``<obtain_from_environment>``, since they are not set until job launch.
-These variables are detailed below:
+.. list-table::
+   :widths: 34 66
+   :header-rows: 1
 
-.. code-block::
+   * - Variable
+     - Description
+   * - ``OTHCTL_TYPE_OF_REPOSITORY``
+     - Type of repository to clone from. Only ``git`` is supported (default).
+   * - ``OTHCTL_GIT_REPS_BRANCH``
+     - Branch to clone. The default is the repository's default branch.
+   * - ``OTHCTL_GIT_DATA_TRANSFER_PROTOCOL``
+     - ``ssh`` (default) or ``https``.
+   * - ``OTHCTL_GIT_MACHINE_NAME``
+     - The machine's name in the Git hierarchy (default: ``master``). A test system can share the tests of its production machine.
+   * - ``OTHCTL_GIT_APP_PARENT_DIR``
+     - Path from the root of the server to the machine's collection of applications.
+   * - ``OTHCTL_GIT_SSH_SERVER_URL``, ``OTHCTL_GIT_HTTPS_SERVER_URL``
+     - The URL of the Git server for each protocol.
 
-    PATH_TO_OTHCTL_PACKAGE         Path to the OLCF Test Harness code.
-    OTHCTL_APP_SOURCE_DIR          Path to the 'Source' directory of the current application.
-    OTHCTL_TEST_BUILD_DIR          Path to the build directory of the currently-running test.
-    OTHCTL_TEST_RUNARCHIVE_DIR     Path to the run archive directory of the currently-running test.
-    OTHCTL_TEST_SOURCE_DIR         Path to the source overlay directory of the currently-running test.
-    OTHCTL_TEST_SCRIPTS_DIR        Path to the scripts directory of the currently-running test.
-    OTHCTL_TEST_STATUS_DIR         Path to the status directory of the currently-running test.
-    OTHCTL_TEST_WORK_DIR           Path to the work (scratch) directory of the currently-running test.
-    OTHCTL_REUSE_BUILD_FROM        If `--reuse-first-build` set in `othctl run`, path to the first build of the currently-running test,
-                                to be used if a test is resubmitted. Or if `--reuse-build-from-id` is set in `othctl run`, the path
-                                to the build of the test with a test ID matching that flag's value.
+Logging and Output
+------------------
 
+.. list-table::
+   :widths: 34 66
+   :header-rows: 1
+
+   * - Variable
+     - Description
+   * - ``OTHCTL_LOG_LEVEL``
+     - ``DEBUG``, ``INFO``, ``WARNING`` (default), ``ERROR``, or ``CRITICAL``. ``othctl -l`` overrides it.
+   * - ``OTHCTL_CONSOLE_LOG_LEVEL``, ``OTHCTL_FILE_LOG_LEVEL``
+     - Separate levels for the console and the log file. Each falls back to ``OTHCTL_LOG_LEVEL``.
+   * - ``OTHCTL_LOG_FILE``
+     - The log file of the harness (default: *main.log* in the current directory).
+   * - ``OTHCTL_OUTPUT_LEVEL``
+     - How much the harness prints: empty (default), ``V``, ``VV``, or ``VVV``.
+
+.. _env_vars_db:
+
+Database Settings
+=================
+
+.. list-table::
+   :widths: 44 56
+   :header-rows: 1
+
+   * - Variable
+     - Description
+   * - ``OTHCTL_DB_TF_ENABLE``
+     - ``1`` (default) enables the text-file database.
+   * - ``OTHCTL_DB_TF_PATH``
+     - Directory of the text-file database (default: *$OTHCTL_PATH_TO_TESTS/tf.db*).
+   * - ``OTHCTL_DB_TF_SQLITE_ARCHIVE_ENABLE``
+     - ``1`` (default) moves finished runs into an SQLite archive.
+   * - ``OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN``
+     - ``manual``, ``complete`` (default), or ``read``: when finished runs are archived.
+   * - ``OTHCTL_DB_SQLITE_ENABLE``
+     - ``1`` enables the SQLite database (default: ``0``).
+   * - ``OTHCTL_DB_SQLITE_PATH``
+     - The SQLite file (default: *$OTHCTL_PATH_TO_TESTS/sqlite.db*).
+
+At least one of the text-file and SQLite databases must be enabled, and every enabled one needs a path,
+set or defaulted from the tests directory.
+See :ref:`section_monitoring` for what these databases hold.
 
 .. _env_vars_ext:
 
-Extension-specific Variables
-============================
+Remote Database Settings
+========================
 
-With the addition of several extensions to the OTH, there are a few more environment variables that configure extension behavior.
-These are grouped below by extension. The general naming convention is ``OTHCTL_<extension>_<option>``.
+The following variables are read by the configuration for remote databases. Writing to Kafka and InfluxDB is not
+available in version 4 yet, so setting them has no effect today. The naming convention is ``OTHCTL_<backend>_<option>``.
 
-.. code-block::
+.. code-block:: text
 
-    # InfluxDB configuration -- default values indicated where applicable
-    OTHCTL_INFLUXDB_DISABLE        When set to '1', explicitly disables InfluxDB logging for the run tests.
-                                    Creates a `.disable_influxdb` dot-file in the Run_Archive/<test_id> directory
-                                    to prevent any future logging for this test ID.
-    OTHCTL_INFLUXDB_URI            URLs to one or more InfluxDB server, separated by semi-colons. This may either be of format:
-                                    https://my.influxdb.server:<port>/api/v2/write?org=myorg&bucket=mybucket
-                                    OR
-                                    https://my.influxdb.server:<port>
-                                    If the latter, you must provide OTHCTL_INFLUXDB_BUCKET and OTHCTL_INFLUXDB_ORG.
-                                    Otherwise, the OTH can automatically detect your settings.
-                                    Only org, bucket, and precision are supported.
-    OTHCTL_INFLUXDB_TOKEN          Authentication tokens for each provided InfluxDB server. Separate by semi-colons if >1.
-    OTHCTL_INFLUXDB_BUCKET         The data bucket to log to in InfluxDB.
-                                    If >1 InfluxDB instance, use URL encoding to specify the bucket if not the same.
-    OTHCTL_INFLUXDB_ORG            The organization to log as in InfluxDB.
-                                    If >1 InfluxDB instance, use URL encoding to specify the org if not the same.
-    OTHCTL_INFLUXDB_PRECISION      The precision to log with in InfluxDB. Only `ms` (milliseconds) or `ns` (nanoseconds) are supported.
-                                    Default: 'ns'
-                                    If >1 InfluxDB instance, use URL encoding to specify the precision if not the same.
-    OTHCTL_INFLUXDB_DRY_RUN        Print the database logging string, but do not send it to the database.
+    # InfluxDB
+    OTHCTL_INFLUXDB_URI, OTHCTL_INFLUXDB_TOKEN, OTHCTL_INFLUXDB_BUCKET, OTHCTL_INFLUXDB_ORG,
+    OTHCTL_INFLUXDB_PRECISION (default ns), OTHCTL_INFLUXDB_DRY_RUN, OTHCTL_INFLUXDB_DISABLE
 
-    # Kafka configuration -- no default values. If multiple servers, all OTHCTL_KAFKA_* envvars must be the same length
-    OTHCTL_KAFKA_DISABLE           When set to '1', explicitly disables Kafka logging for the run tests.
-                                    Creates a `.disable_kafka` dot-file in the Run_Archive/<test_id> directory
-                                    to prevent any future logging for this test ID.
-    OTHCTL_KAFKA_URI               URLs to one or more Kafka servers, separated by semicolons.
-                                    Typical format is my.kafka.server:<port>.
-    OTHCTL_KAFKA_USERNAME          Usernames to one or more Kafka servers, separated by semicolons.
-    OTHCTL_KAFKA_PASSWORD          Passwords to one or more Kafka servers, separated by semicolons.
-    OTHCTL_KAFKA_EVENTS_TOPIC      Names of the topic to log events to, separated by semicolons.
-    OTHCTL_KAFKA_METRICS_TOPIC     Names of the topic to log metrics to, separated by semicolons.
-    OTHCTL_KAFKA_NODE_HEALTH_TOPIC Names of the topic to log node health data to, separated by semicolons.
-    OTHCTL_KAFKA_DB_TYPE           The type of database behind Kafka (used by harness utilities for read queries).
-                                    Currently, only Druid is supported.
-    OTHCTL_KAFKA_DB_URI            The URI for the database behind Kafka.
-    OTHCTL_KAFKA_SSL_CA_LOCATION   The absolute path to the SSL Certificate Authority file for your remote Kafka server.
-    OTHCTL_KAFKA_SSL_CERTIFICATE_LOCATION
-                                The absolute path to the SSL Certificate file for your remote Kafka server.
-    OTHCTL_KAFKA_DRY_RUN           Print the json package to be sent to Kafka, but do not send it to the database.
-
-    # Common configuration required for extensions
-    OTHCTL_NODE_LOCATION_FILE      (Node health only) Provides metadata about the physical location of a node to the node health
-                                database logging extension. Set to "none" (not case-sensitive) to disable.
-
+    # Kafka
+    OTHCTL_KAFKA_URI, OTHCTL_KAFKA_USERNAME, OTHCTL_KAFKA_PASSWORD,
+    OTHCTL_KAFKA_EVENTS_TOPIC, OTHCTL_KAFKA_METRICS_TOPIC, OTHCTL_KAFKA_NODE_HEALTH_TOPIC,
+    OTHCTL_KAFKA_DB_URI, OTHCTL_KAFKA_DB_TYPE,
+    OTHCTL_KAFKA_SSL_CA_LOCATION, OTHCTL_KAFKA_SSL_CERTIFICATE_LOCATION,
+    OTHCTL_KAFKA_DRY_RUN, OTHCTL_KAFKA_DISABLE

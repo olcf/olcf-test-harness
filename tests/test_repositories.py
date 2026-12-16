@@ -1,158 +1,156 @@
-import configparser
+import subprocess as sp
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from typing import Optional
 
 import pytest
 
-from oth.libraries.output_hub import OutputHub
-from oth.libraries.repositories import create_repository, get_type_of_repository
+from oth.libraries.repositories import create_repository
 from oth.libraries.repositories.base import BaseRepository
 from oth.libraries.repositories.git import (
-    GitCloneStatus,
     GitRepository,
-    IncorrectGitRepositoryOrigin,
-    InvalidGitTransferProtocol,
+    IncorrectGitRepositoryOriginError,
+    InvalidGitTransferProtocolError,
 )
 
+
+@pytest.fixture
+def origin(tmp_path: Path) -> Path:
+    """A local git repository with two branches, usable as a clone URL."""
+    path = tmp_path / "origin" / "app.git"
+    path.mkdir(parents=True)
+
+    def git(*args: str) -> None:
+        sp.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=path,
+            check=True,
+            stdout=sp.DEVNULL,
+            stderr=sp.DEVNULL,
+        )
+
+    git("init", "-b", "main")
+    (path / "README.md").write_text("main\n")
+    git("add", ".")
+    git("commit", "-m", "init")
+    git("checkout", "-b", "feature")
+    (path / "FEATURE").write_text("feature\n")
+    git("add", ".")
+    git("commit", "-m", "feature")
+    git("checkout", "main")
+    return path
+
+
 # ---------------------------------------------------------------------------
-# Test BaseRepository
+# BaseRepository
 # ---------------------------------------------------------------------------
 
 
-def test_instantiate_base_repository():
-    with pytest.raises(TypeError):
-        BaseRepository("pytest")
+class DummyRepository(BaseRepository):
+    def _build_repository_url(self) -> str:
+        return "built-url"
 
-    class BadDummyRepository(BaseRepository):
+    def clone(self, destination: Path) -> None:
         pass
 
-    with pytest.raises(TypeError):
-        BadDummyRepository("pytest")
 
-    class GoodDummyRepository(BaseRepository):
-        @classmethod
-        def get_application_parent_directory_from_env(cls) -> str:
-            return "apd"
-
-        @classmethod
-        def get_repository_branch_from_env(cls) -> Optional[str]:
-            return "rb"
-
-        def _build_repository_url_from_env(self) -> str:
-            return "url"
-
-        def clone(self, destination: Path, logger: OutputHub) -> None:
-            pass
-
-    with pytest.raises(TypeError):
-        GoodDummyRepository()
-
-    gd = GoodDummyRepository("pytest")
-    assert gd.application == "pytest"
-    assert gd.url == "url"
-    assert gd.branch == "rb"
+def test_the_url_is_built_unless_given():
+    assert DummyRepository("pytest").url == "built-url"
+    assert DummyRepository("pytest", url="url").url == "url"
 
 
 # ---------------------------------------------------------------------------
-# Test GitRepository
+# GitRepository: what the config decides
 # ---------------------------------------------------------------------------
 
 
-def test_get_application_parent_directory_from_env(monkeypatch):
-    with pytest.raises(ValueError):
-        GitRepository.get_application_parent_directory_from_env()
+def test_url_comes_from_config(make_config):
+    base = {
+        "OTHCTL_GIT_MACHINE_NAME": "machine",
+        "OTHCTL_GIT_APP_PARENT_DIR": "somewhere/tests",
+        "OTHCTL_GIT_SSH_SERVER_URL": "git@github.com",
+        "OTHCTL_GIT_HTTPS_SERVER_URL": "https://github.com",
+    }
 
-    monkeypatch.setenv("OTHCTL_GIT_SERVER_APPLICATION_PARENT_DIR", "somewhere/tests")
+    make_config({**base, "OTHCTL_GIT_DATA_TRANSFER_PROTOCOL": "ssh"})
     assert (
-        GitRepository.get_application_parent_directory_from_env() == "somewhere/tests"
-    )
-
-
-def test_get_repository_branch_from_env(monkeypatch):
-    assert GitRepository.get_repository_branch_from_env() is None
-
-    monkeypatch.setenv("OTHCTL_GIT_REPS_BRANCH", "pytest")
-    assert GitRepository.get_repository_branch_from_env() == "pytest"
-
-
-def test_git_check_for_existing_clone():
-    git_config = configparser.ConfigParser()
-    git_config.read(".git/config")
-    current_origin = git_config['remote "origin"']["url"]
-    gr = GitRepository("pytest", url=current_origin)
-
-    assert (
-        gr._check_for_existing_clone(Path(__file__).parent.parent)
-        == GitCloneStatus.CLONED_WITH_CORRECT_ORIGIN
-    )
-
-    with TemporaryDirectory() as temp_dir:
-        assert gr._check_for_existing_clone(Path(temp_dir)) == GitCloneStatus.NOT_CLONED
-
-    gr.url = "https://github.com/error/olcf-test-harness.git"
-    assert (
-        gr._check_for_existing_clone(Path(__file__).parent.parent)
-        == GitCloneStatus.CLONED_WITH_INCORRECT_ORIGIN
-    )
-
-
-def test_build_repository_url_from_env(monkeypatch):
-    monkeypatch.setenv("OTHCTL_GIT_MACHINE_NAME", "machine")
-    monkeypatch.setenv("OTHCTL_GIT_SERVER_APPLICATION_PARENT_DIR", "somewhere/tests")
-
-    monkeypatch.setenv("OTHCTL_GIT_DATA_TRANSFER_PROTOCOL", "ssh")
-    monkeypatch.setenv("OTHCTL_GIT_SSH_SERVER_URL", "git@github.com")
-    assert (
-        GitRepository("pytest")._build_repository_url_from_env()
+        GitRepository("pytest").url
         == "git@github.com:somewhere/tests/machine/pytest.git"
     )
 
-    monkeypatch.setenv("OTHCTL_GIT_DATA_TRANSFER_PROTOCOL", "https")
-    monkeypatch.setenv("OTHCTL_GIT_HTTPS_SERVER_URL", "https://github.com")
+    make_config({**base, "OTHCTL_GIT_DATA_TRANSFER_PROTOCOL": "https"})
     assert (
-        GitRepository("pytest")._build_repository_url_from_env()
+        GitRepository("pytest").url
         == "https://github.com/somewhere/tests/machine/pytest.git"
     )
 
-    monkeypatch.setenv("OTHCTL_GIT_DATA_TRANSFER_PROTOCOL", "proto")
-    with pytest.raises(InvalidGitTransferProtocol):
+    make_config({**base, "OTHCTL_GIT_DATA_TRANSFER_PROTOCOL": "proto"})
+    with pytest.raises(InvalidGitTransferProtocolError):
         GitRepository("pytest")
 
 
-def test_clone():
-    oh = OutputHub("pytest")
-    gr = GitRepository("pytest", url="https://github.com/olcf/olcf-test-harness.git")
+def test_url_needs_the_application_parent_directory():
+    with pytest.raises(ValueError, match="OTHCTL_GIT_APP_PARENT_DIR"):
+        GitRepository("pytest")
 
-    with TemporaryDirectory() as temp_dir:
-        td = Path(temp_dir)
-        gr.clone(td, oh)
-        assert td.joinpath("olcf-test-harness/README.md").exists()
 
-        gr.clone(td, oh)
+def test_branch_comes_from_config_unless_given(make_config, origin):
+    assert GitRepository("app", url=str(origin)).branch is None
 
-        gr.url = "https://github.com/error/olcf-test-harness.git"
-        with pytest.raises(IncorrectGitRepositoryOrigin):
-            gr.clone(td, oh)
-
-    with TemporaryDirectory() as temp_dir:
-        td = Path(temp_dir)
-        gr.url = "https://github.com/olcf/olcf-test-harness.git"
-        gr.branch = "v3.2"
-        gr.clone(td, oh)
-        with open(td.joinpath("olcf-test-harness/.git/HEAD")) as f:
-            assert f.read() == "47dfced0bb043866e6fbb243d402ab5e3a751dbe\n"
+    make_config({"OTHCTL_GIT_REPS_BRANCH": "feature"})
+    assert GitRepository("app", url=str(origin)).branch == "feature"
+    assert GitRepository("app", url=str(origin), branch="main").branch == "main"
 
 
 # ---------------------------------------------------------------------------
-# Test repositories module
+# GitRepository: cloning
 # ---------------------------------------------------------------------------
 
 
-def test_create_repository():
-    with pytest.raises(TypeError):
-        create_repository("error", "pytest")
+def current_branch(path: Path) -> str:
+    return sp.check_output(
+        ["git", "-C", str(path), "rev-parse", "--abbrev-ref", "HEAD"],
+        universal_newlines=True,
+    ).strip()
 
+
+def test_clone_checks_out_the_default_branch(origin, tmp_path):
+    GitRepository("app", url=str(origin)).clone(tmp_path)
+
+    assert current_branch(tmp_path / "app") == "main"
+    assert not (tmp_path / "app" / "FEATURE").exists()
+
+
+def test_clone_checks_out_the_requested_branch(origin, tmp_path):
+    GitRepository("app", url=str(origin), branch="feature").clone(tmp_path)
+
+    assert current_branch(tmp_path / "app") == "feature"
+    assert (tmp_path / "app" / "FEATURE").exists()
+
+
+def test_cloning_again_skips_the_clone(origin, tmp_path, caplog):
+    repo = GitRepository("app", url=str(origin))
+    repo.clone(tmp_path)
+    (tmp_path / "app" / "local_file").touch()
+
+    repo.clone(tmp_path)
+
+    assert "already cloned" in caplog.text
+    assert (tmp_path / "app" / "local_file").exists()
+
+
+def test_clone_refuses_an_existing_clone_of_another_origin(origin, tmp_path):
+    GitRepository("app", url=str(origin)).clone(tmp_path)
+
+    other = GitRepository("app", url="https://example.invalid/app.git")
+    with pytest.raises(IncorrectGitRepositoryOriginError):
+        other.clone(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# create_repository
+# ---------------------------------------------------------------------------
+
+
+def test_create_repository_makes_the_requested_type():
     repo = create_repository("git", "pytest", url="url", branch="branch")
     assert isinstance(repo, GitRepository)
     assert repo.application == "pytest"
@@ -160,8 +158,6 @@ def test_create_repository():
     assert repo.branch == "branch"
 
 
-def test_get_type_of_repository(monkeypatch):
-    assert get_type_of_repository() is None
-
-    monkeypatch.setenv("OTHCTL_TYPE_OF_REPOSITORY", "git")
-    assert get_type_of_repository() == "git"
+def test_create_repository_rejects_an_unsupported_type():
+    with pytest.raises(TypeError, match="not supported"):
+        create_repository("error", "pytest")

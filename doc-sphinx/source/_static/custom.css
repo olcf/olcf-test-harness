@@ -1,4 +1,442 @@
 /* ==========================================================================
+   OTH theme, layered over sphinx_rtd_theme.
+   Palette is the OLCF brand palette (olcf.ornl.gov media assets).
+   ========================================================================== */
+
+:root {
+  --oth-green: #007833;
+  --oth-green-dark: #005a26;
+  --oth-green-deep: #151515;
+  --oth-bark: #585858;
+  --oth-cream: #f8f8f8;
+  --oth-paper: #ffffff;
+  --oth-ink: #151515;
+  --oth-muted: #585858;
+  --oth-rule: #c5c5c5;
+  --oth-code-bg: #f8f8f8;
+  --oth-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --oth-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* ---- Page frame -------------------------------------------------------- */
+
+body,
+.wy-body-for-nav,
+.wy-nav-content-wrap {
+  background: var(--oth-paper);
+  font-family: var(--oth-font);
+}
+
+.wy-nav-content {
+  max-width: 62rem;
+  background: var(--oth-paper);
+}
+
+.rst-content,
+.rst-content p,
+.rst-content li,
+.rst-content td,
+.rst-content th {
+  color: var(--oth-ink);
+  font-family: var(--oth-font);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+/* ---- Sidebar ----------------------------------------------------------- */
+
+.wy-nav-side {
+  background: var(--oth-green-deep);
+}
+
+.wy-side-nav-search {
+  padding: 1.1rem 1rem 0.9rem;
+  border-bottom: 3px solid var(--oth-green);
+}
+
+.wy-side-nav-search > a img.logo {
+  margin: 0 auto 0.4rem;
+}
+
+.wy-side-nav-search input[type="text"] {
+  border: 1px solid #a3a3a3;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: none;
+  color: var(--oth-ink);
+  font-family: var(--oth-font);
+}
+
+.wy-side-nav-search input[type="text"]:focus {
+  border-color: var(--oth-green);
+  box-shadow: 0 0 0 3px rgba(0, 120, 51, 0.2);
+}
+
+.wy-menu-vertical {
+  font-family: var(--oth-font);
+}
+
+.wy-menu-vertical p.caption {
+  margin-top: 0.6rem;
+  color: #00cc99;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.wy-menu-vertical a {
+  color: #c5c5c5;
+  font-size: 0.92rem;
+}
+
+.wy-menu-vertical a:hover,
+.wy-menu-vertical li.current > a:hover,
+.wy-menu-vertical li.toctree-l2.current > a:hover {
+  background: #2b2b2b;
+  color: #fff;
+}
+
+.wy-menu-vertical li.current {
+  background: #1f1f1f;
+}
+
+.wy-menu-vertical li.current > a,
+.wy-menu-vertical li.toctree-l2.current > a {
+  border-right: 0;
+  background: #333333;
+  color: #fff;
+  font-weight: 600;
+}
+
+.wy-menu-vertical li.toctree-l2.current li.toctree-l3 > a,
+.wy-menu-vertical li.toctree-l3.current li.toctree-l4 > a,
+.wy-menu-vertical li.toctree-l2.current > a:hover {
+  background: #1f1f1f;
+}
+
+.wy-menu-vertical li.toctree-l1.current > a {
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 4px solid #00cc99;
+  padding-left: calc(1.618em - 4px);
+}
+
+.wy-nav-top {
+  background: var(--oth-green-deep);
+}
+
+.wy-nav-top a {
+  color: #fff;
+}
+
+/* Every level of the tree needs light text; the theme sets dark grey on the
+   nested levels, which is unreadable on the green. */
+.wy-menu-vertical li a,
+.wy-menu-vertical li.current a,
+.wy-menu-vertical li.toctree-l2 a,
+.wy-menu-vertical li.toctree-l3 a,
+.wy-menu-vertical li.toctree-l4 a,
+.wy-menu-vertical li.toctree-l2.current > a,
+.wy-menu-vertical li.toctree-l2.current li.toctree-l3 > a,
+.wy-menu-vertical li.toctree-l3.current li.toctree-l4 > a {
+  color: #c5c5c5;
+}
+
+.wy-menu-vertical li.toctree-l2 a,
+.wy-menu-vertical li.toctree-l3 a,
+.wy-menu-vertical li.toctree-l4 a {
+  font-size: 0.88rem;
+}
+
+.wy-menu-vertical li a span.toctree-expand,
+.wy-menu-vertical li.current > a span.toctree-expand,
+.wy-menu-vertical li.on a span.toctree-expand {
+  color: #00cc99;
+}
+
+.wy-menu-vertical li.current a:hover,
+.wy-menu-vertical li.toctree-l2 a:hover,
+.wy-menu-vertical li.toctree-l3 a:hover {
+  background: #2b2b2b;
+  color: #fff;
+}
+
+/* The page being read, at any level */
+.wy-menu-vertical li.current > a.current,
+.wy-menu-vertical li.toctree-l2.current > a,
+.wy-menu-vertical li.toctree-l3.current > a,
+.wy-menu-vertical li.toctree-l2.current li.toctree-l3.current > a {
+  color: #fff;
+  font-weight: 600;
+}
+
+.wy-menu-vertical li.toctree-l2 li.toctree-l3 > a {
+  padding-left: 4.4em;
+}
+
+/* ---- Headings ---------------------------------------------------------- */
+
+.rst-content h1,
+.rst-content h2,
+.rst-content h3,
+.rst-content h4,
+.rst-content h5,
+.rst-content h6,
+.rst-content p.caption {
+  color: var(--oth-green-deep);
+  font-family: var(--oth-font);
+  font-weight: 700;
+}
+
+.rst-content h1 {
+  margin-bottom: 1.2rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 3px solid var(--oth-green);
+  font-size: 2.1rem;
+  letter-spacing: -0.01em;
+}
+
+.rst-content h2 {
+  margin-top: 2.4rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--oth-rule);
+  font-size: 1.5rem;
+}
+
+.rst-content h3 {
+  font-size: 1.2rem;
+}
+
+.rst-content h4,
+.rst-content h5 {
+  color: var(--oth-bark);
+  font-size: 1.02rem;
+}
+
+/* ---- Links ------------------------------------------------------------- */
+
+.rst-content a,
+.rst-content a:visited {
+  color: var(--oth-green);
+}
+
+.rst-content a:hover {
+  color: var(--oth-green-dark);
+  text-decoration: underline;
+}
+
+.rst-content a.headerlink {
+  color: #a3a3a3;
+}
+
+.wy-breadcrumbs li a {
+  color: var(--oth-green);
+}
+
+/* ---- Code -------------------------------------------------------------- */
+
+.rst-content code,
+.rst-content tt,
+.rst-content code.literal,
+.rst-content .literal {
+  padding: 0.12em 0.4em;
+  border: 1px solid var(--oth-rule);
+  border-radius: 0.3rem;
+  background: var(--oth-code-bg);
+  color: var(--oth-bark);
+  font-family: var(--oth-mono);
+  font-size: 0.86em;
+  font-weight: 500;
+}
+
+.rst-content div[class^="highlight"],
+.rst-content pre.literal-block {
+  margin: 1.1rem 0;
+  border: 1px solid var(--oth-rule);
+  border-left: 4px solid var(--oth-green);
+  border-radius: 0.4rem;
+  background: var(--oth-code-bg);
+}
+
+.rst-content pre,
+.rst-content div[class^="highlight"] pre,
+.rst-content .linenodiv pre {
+  font-family: var(--oth-mono);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+/* ---- Admonitions ------------------------------------------------------- */
+
+.rst-content .admonition,
+.rst-content .note,
+.rst-content .warning,
+.rst-content .tip,
+.rst-content .important,
+.rst-content .seealso {
+  border: 1px solid var(--oth-rule);
+  border-left-width: 4px;
+  border-radius: 0.4rem;
+  background: #fff;
+  padding: 0.8rem 1rem;
+}
+
+.rst-content .admonition-title,
+.rst-content .note .admonition-title,
+.rst-content .warning .admonition-title,
+.rst-content .tip .admonition-title {
+  margin: -0.8rem -1rem 0.7rem;
+  padding: 0.35rem 1rem;
+  border-radius: 0.3rem 0.3rem 0 0;
+  font-family: var(--oth-font);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rst-content .note,
+.rst-content .seealso {
+  border-left-color: var(--oth-green);
+}
+.rst-content .note .admonition-title,
+.rst-content .seealso .admonition-title {
+  background: var(--oth-green);
+}
+
+.rst-content .tip,
+.rst-content .important {
+  border-left-color: #00cc99;
+}
+.rst-content .tip .admonition-title,
+.rst-content .important .admonition-title {
+  background: #00cc99;
+}
+
+.rst-content .warning,
+.rst-content .attention,
+.rst-content .caution {
+  border-left-color: #b4561f;
+}
+.rst-content .warning .admonition-title,
+.rst-content .attention .admonition-title,
+.rst-content .caution .admonition-title {
+  background: #b4561f;
+}
+
+/* ---- Tables ------------------------------------------------------------ */
+
+.rst-content table.docutils,
+.rst-content table.field-list,
+.wy-table-bordered-all {
+  border: 1px solid var(--oth-rule);
+  border-radius: 0.4rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+
+.rst-content table.docutils thead th,
+.wy-table thead th {
+  border-bottom: 2px solid var(--oth-green);
+  background: var(--oth-cream);
+  color: var(--oth-green-deep);
+  font-weight: 700;
+  text-transform: none;
+}
+
+.rst-content table.docutils td,
+.rst-content table.docutils th {
+  border-color: var(--oth-rule);
+}
+
+.rst-content table.docutils:not(.field-list) tr:nth-child(2n-1) td,
+.wy-table-backed,
+.wy-table-odd td,
+.wy-table-striped tr:nth-child(2n-1) td {
+  background: #fff;
+}
+
+.rst-content table.docutils:not(.field-list) tr:nth-child(2n) td {
+  background: var(--oth-paper);
+}
+
+/* ---- Tabs (sphinx-design) and cards ------------------------------------ */
+
+.sd-tab-set > input:checked + label {
+  border-color: var(--oth-green);
+  color: var(--oth-green-dark);
+}
+
+.sd-tab-set > label {
+  font-family: var(--oth-font);
+  font-weight: 600;
+}
+
+.sd-card {
+  border: 1px solid var(--oth-rule);
+  border-radius: 0.6rem;
+  background: #fff;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.sd-card:hover {
+  border-color: var(--oth-green);
+  box-shadow: 0 6px 18px rgba(21, 21, 21, 0.12);
+  transform: translateY(-2px);
+}
+
+.sd-card .sd-card-title {
+  color: var(--oth-green-deep);
+  font-weight: 700;
+}
+
+.sd-card-hover:hover {
+  border-color: var(--oth-green);
+}
+
+/* ---- Landing hero ------------------------------------------------------ */
+
+.oth-hero {
+  margin: 0 0 2rem;
+  padding: 1.6rem 1.8rem;
+  border: 1px solid var(--oth-rule);
+  border-radius: 0.8rem;
+  background: linear-gradient(135deg, var(--oth-cream), #ffffff);
+}
+
+.oth-hero p {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+/* ---- Footer ------------------------------------------------------------ */
+
+footer,
+footer p,
+footer a {
+  color: var(--oth-muted);
+}
+
+/* The OLCF logo is shown at its natural colors and proportions. */
+.oth-olcf-footer {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.oth-olcf-footer img {
+  width: auto;
+  height: 40px;
+}
+
+footer hr {
+  border-color: var(--oth-rule);
+}
+
+.rst-versions {
+  display: none;
+}
+
+/* ==========================================================================
    Version selector
    ========================================================================== */
 
@@ -129,4 +567,10 @@
     grid-template-columns: 1fr;
     row-gap: 0.4rem;
   }
+}
+
+/* Teal (#00cc99) is light; use dark text on its admonition titles. */
+.rst-content .tip .admonition-title,
+.rst-content .important .admonition-title {
+  color: #151515;
 }

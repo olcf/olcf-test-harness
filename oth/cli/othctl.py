@@ -1,17 +1,64 @@
 import argparse as ap
-import os
 import sys
 from typing import List
 
 from oth import __version__
-from oth.libraries.output_hub import OutputHub
+from oth.config import DB_ONLY, RUN, TESTS, ConfigError, init_config
+from oth.libraries.output_hub import oh
 
+from .checkout import checkout
 from .create import create
+from .info import info
 from .run import run
+from .status import duration, interval, status
+from .update import update
+
+# The settings each subcommand needs besides the database
+REQUIRED_SETTINGS = {
+    "checkout": TESTS,
+    "create": TESTS,
+    "run": RUN,
+    "status": DB_ONLY,
+    "info": DB_ONLY,
+    "update": DB_ONLY,
+}
 
 
 def comma_separated_items(value: str) -> List[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def add_run_selection_arguments(parser: ap.ArgumentParser) -> None:
+    """The arguments that select which runs a command looks at."""
+    parser.add_argument(
+        "--start",
+        default="1d",
+        type=duration,
+        help="how far back the search window starts, for example 90m, 12h or 7d",
+    )
+    parser.add_argument(
+        "--end",
+        default="0s",
+        type=duration,
+        help="how far back the search window ends, for example 90m, 12h or 7d",
+    )
+    parser.add_argument(
+        "--application", type=str, default=None, help="show only this application"
+    )
+    parser.add_argument("--test", type=str, default=None, help="show only this test")
+
+
+def max_resubmit(value: str) -> int:
+    """An argparse type for a count of resubmissions, where -1 means no limit."""
+    try:
+        count = int(value)
+    except ValueError:
+        count = -2
+    if count < -1:
+        raise ap.ArgumentTypeError(
+            f"invalid count {value!r}, expected 0, a positive number, or -1"
+        )
+    return count
 
 
 def main() -> None:
@@ -25,16 +72,16 @@ def main() -> None:
     arg_parser.add_argument(
         "--version",
         action="version",
-        version=__version__,
+        version=f"OLCF Test Harness: {__version__}",
     )
     arg_parser.add_argument(
         "-l",
         "--log-level",
-        default="WARNING",
+        default=ap.SUPPRESS,  # keeps argparse from appending "(default: None)" to the help
         type=str,
         choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
         required=False,
-        help="logging level",
+        help="logging level for the console and log file (default: WARNING)",
     )
     arg_parser.add_argument(
         "-c",
@@ -74,6 +121,42 @@ def main() -> None:
         help="test scheduler",
     )
 
+    # checkout subparser
+    checkout_parser: ap.ArgumentParser = sub_parsers.add_parser(
+        "checkout",
+        help="clone the repositories of the applications in the input file",
+        formatter_class=ap.ArgumentDefaultsHelpFormatter,
+    )
+    checkout_parser.add_argument(
+        "-i",
+        "--input-file",
+        default="oth.input",
+        type=str,
+        required=False,
+        help="input file",
+    )
+    checkout_parser.add_argument(
+        "--app-filter",
+        default=[],
+        type=comma_separated_items,
+        required=False,
+        help="comma-separated list of regular expressions or strings used to select specific applications from the provided input file",
+    )
+
+    # info subparser
+    info_parser: ap.ArgumentParser = sub_parsers.add_parser(
+        "info",
+        help="show info about a run",
+        formatter_class=ap.ArgumentDefaultsHelpFormatter,
+    )
+    info_parser.add_argument("run_id", type=str, help="run id (a UUID)")
+    info_parser.add_argument(
+        "-a", "--all", action="store_true", help="print all info, events, and metrics"
+    )
+    info_parser.add_argument(
+        "-j", "--json", action="store_true", help="print the full report as JSON"
+    )
+
     # run subparser
     run_parser: ap.ArgumentParser = sub_parsers.add_parser(
         "run",
@@ -83,7 +166,7 @@ def main() -> None:
     run_parser.add_argument(
         "-i",
         "--input-file",
-        default="rgt.input",
+        default="oth.input",
         type=str,
         required=False,
         help="input file",
@@ -101,13 +184,10 @@ def main() -> None:
         help="test output method",
     )
     run_parser.add_argument(
-        "-m",
-        "--mode",
-        nargs="+",
-        default=["use_input_file"],
-        choices=("checkout", "start", "stop", "status"),
-        required=False,
-        help="perform checkout, start, stop, or status on application tests listed in the input file",
+        "--max-resubmit",
+        default=0,
+        type=max_resubmit,
+        help="how many times a test may resubmit itself; 0 for none, -1 for no limit",
     )
     run_parser.add_argument(
         "-sb",
@@ -145,35 +225,103 @@ def main() -> None:
         help="comma-separated list of regular expressions or strings used to select specific tests from the provided input file",
     )
 
-    # parse args
-    args: ap.Namespace = arg_parser.parse_args()
-
-    # start harness
-    oh: OutputHub = OutputHub(
-        __name__,
-        log_level=args.log_level,
-        log_file="main.log",
-        console_log_level=args.log_level,
-        file_log_level=args.log_level,
+    # status subparser
+    status_parser: ap.ArgumentParser = sub_parsers.add_parser(
+        "status",
+        help="show the status of runs",
+        formatter_class=ap.ArgumentDefaultsHelpFormatter,
     )
+    add_run_selection_arguments(status_parser)
+    status_parser.add_argument(
+        "--not-complete",
+        action="store_true",
+        help="show only unfinished runs",
+    )
+    status_parser.add_argument(
+        "--not-ok",
+        action="store_true",
+        help="show only unfinished or failed runs",
+    )
+    status_parser.add_argument(
+        "-n",
+        "--limit",
+        default=50,
+        type=int,
+        help="show at most this many runs, newest first",
+    )
+    status_parser.add_argument(
+        "-w",
+        "--watch",
+        nargs="?",
+        const=5.0,
+        default=None,
+        type=interval,
+        metavar="SECONDS",
+        help="refresh the table until interrupted, every SECONDS (5 if not given)",
+    )
+
+    # update subparser
+    update_parser: ap.ArgumentParser = sub_parsers.add_parser(
+        "update",
+        help="ask the schedulers about unfinished runs and record failed jobs",
+        formatter_class=ap.ArgumentDefaultsHelpFormatter,
+    )
+    add_run_selection_arguments(update_parser)
+
+    # parse args
+    args, unknown = arg_parser.parse_known_args()
+    if unknown:
+        sub_parser = sub_parsers.choices.get(args.subcommand, arg_parser)
+        sub_parser.error("unrecognized arguments: {}".format(" ".join(unknown)))
+    # additional args validation
+    if args.subcommand in ("status", "update") and args.start < args.end:
+        (status_parser if args.subcommand == "status" else update_parser).error(
+            "--start must be at least as far in the past as --end"
+        )
+
+    # Load the runtime configuration now that the config file is known. The
+    # CLI log level overrides OTHCTL_LOG_LEVEL when given.
+    cli_level = getattr(args, "log_level", None)
+    try:
+        cfg = init_config(
+            config_file=args.config_file,
+            overrides={
+                "OTHCTL_LOG_LEVEL": cli_level,
+                "OTHCTL_CONSOLE_LOG_LEVEL": cli_level,
+                "OTHCTL_FILE_LOG_LEVEL": cli_level,
+            },
+            required=REQUIRED_SETTINGS.get(args.subcommand, DB_ONLY),
+        )
+    except ConfigError as e:
+        arg_parser.exit(2, f"othctl {args.subcommand}: {e}\n")
+
+    # start harness; oh takes its settings from the config
+    oh.configure_from_config(cfg)
+    oh.configure(log_file=cfg.log_file or "main.log")
     oh.log_info("starting harness")
     oh.log_info(f"invoked with: '{' '.join(sys.argv[1:])}'")
-
-    # Set config file envvar, if set
-    if args.config_file:
-        os.environ["OTHCTL_CONFIG_FILE"] = args.config_file
 
     oh.log_debug(f"parsed command line options: {args}")
     oh.log_info(f"Using machine config: {args.config_file}")
 
     # branch to sub-command
-    if args.subcommand == "create":
+    if args.subcommand == "checkout":
+        checkout(args)
+    elif args.subcommand == "create":
         create(args)
+    elif args.subcommand == "info":
+        info(args)
     elif args.subcommand == "run":
         run(args)
+    elif args.subcommand == "status":
+        status(args)
+    elif args.subcommand == "update":
+        update(args)
     else:
         # TODO: remove when >= Python 3.7 because we can add required=True to add_subparsers
-        raise ValueError("you must specify a valid subcommand - options: (create, run)")
+        raise ValueError(
+            "you must specify a valid subcommand - options: (checkout, create, info, run, status, update)"
+        )
 
     oh.log_info("ending harness")
 

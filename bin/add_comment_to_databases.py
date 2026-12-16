@@ -27,8 +27,8 @@ from oth.libraries.oth_database_loggers.db_backends.oth_influxdb import InfluxDB
 from oth.libraries.oth_database_loggers.db_backends.oth_kafka import KafkaLogger
 from oth.libraries.subtest_factory import SubtestFactory
 from oth.libraries.status_file import StatusFile, get_status_info_from_file
-from oth.libraries.output_hub import OutputHub
-from oth.config import othctl_runtime_config
+from oth.libraries.output_hub import oh
+from oth.config import get_config, init_config
 
 # Initialize argparse ##########################################################
 parser = argparse.ArgumentParser(description="Add a comment to a specific test ID in the events database")
@@ -43,20 +43,19 @@ parser.add_argument('--event', type=str, action='store', choices=['logging_start
 
 # Parse command-line arguments #################################################
 args = parser.parse_args()
+oh.configure_from_config(init_config())
 
-logger = OutputHub(
-    name="add_comment_db",
-    log_level=args.loglevel,
+oh.configure(
     log_file=None,
     console_log_level=args.loglevel,
     file_log_level=args.loglevel,
 )
 
-db_logger = OthDatabaseLogger(logger=logger)
+db_logger = OthDatabaseLogger()
 
 # db_logger is ready
 
-logger.log_info(f"Enabled {len(db_logger.enabled_backends)} database backends")
+oh.log_info(f"Enabled {len(db_logger.enabled_backends)} database backends")
 
 for db in db_logger.enabled_backends:
     if db.name == "influxdb":
@@ -73,8 +72,8 @@ if args.dry_run:
 
 # Checking format of provided times ############################################
 if not (args.time.endswith('d') or args.time.endswith('h')):
-    logger.log_error(f"Unrecognized time parameter: {args.time}.")
-    logger.log_error(f"This program allows hours or days to be specified as '1h' or '1d' for one hour or day, respectively.")
+    oh.log_error(f"Unrecognized time parameter: {args.time}.")
+    oh.log_error("This program allows hours or days to be specified as '1h' or '1d' for one hour or day, respectively.")
     exit(1)
 
 # Helper functions, one per database type ######################################
@@ -114,7 +113,7 @@ def influxdb_get_results(db):
     """
     Helper function to return a list of dictionary objects from InfluxDB
 
-    Inherits logger and db_logger from the parent scope
+    Inherits db_logger from the parent scope
     Parameters:
         db : an instantiation of base_db class (ie, OthInfluxdbLogger)
     """
@@ -154,7 +153,7 @@ def influxdb_get_results(db):
             if not e in r.keys():
                 missing_entries.append(e)
         if len(missing_entries) > 0:
-            logger.log_debug(f"Discarding event {r['event_id']} from test id {r['test_id']} with missing entries: {','.join(missing_entries)}")
+            oh.log_debug(f"Discarding event {r['event_id']} from test id {r['test_id']} with missing entries: {','.join(missing_entries)}")
         else:
             ret.append(r)
     return ret
@@ -163,7 +162,7 @@ def kafka_get_results(db):
     """
     Helper function to return a list of dictionary objects from Kafka
 
-    Inherits logger and db_logger from the parent scope
+    Inherits db_logger from the parent scope
     Parameters:
         db : an instantiation of base_db class (ie, OthKafkaLogger)
     """
@@ -195,15 +194,15 @@ def kafka_get_results(db):
         field_selector = f'{",".join(groupby_fields)},{",".join([f"LATEST({e}) as {e}" for e in KafkaLogger.KAFKA_EVENT_FIELDS if not (e in groupby_fields or e in fields_sql_kw)])}'
         field_selector += f',LATEST("user") as "user",MAX(__time) as event_time'
 
-        query = f'SELECT {field_selector} FROM "{othctl_runtime_config.kafka_events_topic}" WHERE {" AND ".join(filters)} GROUP BY test_id'
-        logger.log_debug(f"SQL query: {query}")
+        query = f'SELECT {field_selector} FROM "{get_config().kafka_events_topic}" WHERE {" AND ".join(filters)} GROUP BY test_id'
+        oh.log_debug(f"SQL query: {query}")
         return query
 
     results = db.query(build_query())
     return results
 
 for db in db_logger.enabled_backends:
-    single_db_logger = OthDatabaseLogger(logger=logger, only=db.url)
+    single_db_logger = OthDatabaseLogger(only=db.url)
     results = []
     if db.name == "influxdb":
         results.extend(influxdb_get_results(db))
@@ -211,10 +210,10 @@ for db in db_logger.enabled_backends:
         results.extend(kafka_get_results(db))
 
     if not len(results) == 1:
-        logger.log_error(f"{len(results)} results returned from database query, expected 1. Skipping adding a comment.")
+        oh.log_warning(f"{len(results)} results returned from database query, expected 1. Skipping adding a comment.")
     else:
         entry = results[0]
-        logger.log_debug(f"Setting comment for test_id = {entry['test_id']}, event_name = {entry['event_name']}.")
+        oh.log_debug(f"Setting comment for test_id = {entry['test_id']}, event_name = {entry['event_name']}.")
         timestamp = datetime.now().isoformat()
         user = os.environ['USER']
         if 'comment' in entry.keys() and entry['comment'] == db.NO_VALUE:

@@ -1,0 +1,11 @@
+{% extends "!footer.html" %}
+
+{% block extrafooter %}
+  {# The official OLCF logo, shown unmodified as its usage rules require. #}
+  <div class="oth-olcf-footer">
+    <a href="https://www.olcf.ornl.gov/">
+      <img src="{{ pathto('_static/images/olcf_logo.png', 1) }}"
+           alt="Oak Ridge Leadership Computing Facility" height="40">
+    </a>
+  </div>
+{% endblock %}

@@ -1,5 +1,5 @@
-"""Output Hub"""
+"""Output Hub: the process-wide ``oh`` for logging and printing."""
 
-from ._hub import OutputHub
+from .hub import oh
 
-__all__ = ["OutputHub"]
+__all__ = ["oh"]

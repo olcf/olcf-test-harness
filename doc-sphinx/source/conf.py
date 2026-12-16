@@ -29,13 +29,19 @@ exclude_patterns = []
 
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
-html_logo = "_static/images/olcf_logo.png"
+html_logo = "_static/images/oth_logo.svg"
+html_favicon = "_static/images/oth_mark.svg"
+html_title = "OLCF Test Harness"
 html_theme_options = {
     "collapse_navigation": False,
+    "navigation_depth": 3,
+    "sticky_navigation": True,
     "style_external_links": True,
-    "style_nav_header_background": "#efefef",
+    # Matches the light gray of the logo; custom.css carries the rest of the palette.
+    "style_nav_header_background": "#f8f8f8",
     "logo_only": True,
 }
+pygments_style = "friendly"
 html_css_files = [
     "custom.css",
 ]

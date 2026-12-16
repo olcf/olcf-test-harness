@@ -1,5 +1,6 @@
-import os
 from typing import Optional
+
+from oth.config import get_config
 
 from .base import BaseRepository
 from .git import GitRepository
@@ -24,7 +25,7 @@ def create_repository(
 
 
 def get_type_of_repository() -> Optional[str]:
-    return os.getenv("OTHCTL_TYPE_OF_REPOSITORY")
+    return get_config().type_of_repository
 
 
 __all__ = ["create_repository", "get_type_of_repository"]

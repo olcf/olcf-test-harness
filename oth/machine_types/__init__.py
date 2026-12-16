@@ -1,4 +1,6 @@
-__all__ = ["machine_factory",
-           "machine_factory_exceptions",
-           "linux_x86_64",
-           "linux_utilities"]
+__all__ = [
+    "linux_utilities",
+    "linux_x86_64",
+    "machine_factory",
+    "machine_factory_exceptions",
+]

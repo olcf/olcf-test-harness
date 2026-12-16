@@ -1,9 +1,46 @@
 import subprocess
-from typing import List
+from typing import List, Optional
 
-from oth.config import othctl_runtime_config
+from oth.config import get_config
+from oth.libraries.output_hub import oh
 
-from .base import BaseScheduler, SchedulerJob
+from .base import BaseScheduler, JobState, JobStatus, SchedulerJob
+
+_PENDING = {"PENDING", "CONFIGURING", "REQUEUED", "REQUEUE_HOLD", "RESV_DEL_HOLD"}
+_RUNNING = {"RUNNING", "COMPLETING", "SUSPENDED", "RESIZING", "SIGNALING", "STAGE_OUT"}
+_FAILED = {
+    "FAILED",
+    "TIMEOUT",
+    "CANCELLED",
+    "NODE_FAIL",
+    "OUT_OF_MEMORY",
+    "BOOT_FAIL",
+    "DEADLINE",
+    "PREEMPTED",
+    "REVOKED",
+}
+
+
+def parse_job_state(output: str) -> Optional[JobStatus]:
+    """The status from the first line of ``squeue -o %T`` or ``sacct -P -o State``.
+
+    Returns None when there is no line. A state such as ``CANCELLED by 123`` is
+    read by its first word."""
+    for line in output.splitlines():
+        words = line.split("|")[0].split()
+        if not words:
+            continue
+        state = words[0].upper()
+        if state == "COMPLETED":
+            return JobStatus(JobState.COMPLETED, state)
+        if state in _FAILED:
+            return JobStatus(JobState.FAILED, state)
+        if state in _PENDING:
+            return JobStatus(JobState.PENDING, state)
+        if state in _RUNNING:
+            return JobStatus(JobState.RUNNING, state)
+        return JobStatus(JobState.UNKNOWN, state)
+    return None
 
 
 class Slurm(BaseScheduler):
@@ -14,7 +51,7 @@ class Slurm(BaseScheduler):
 
     def submit_job(self, job: SchedulerJob) -> int:
 
-        self._logger.log_info(
+        oh.log_info(
             f"Submitting job from Slurm class using batchfilename {job.batch_script}"
         )
 
@@ -22,22 +59,22 @@ class Slurm(BaseScheduler):
 
         submit_cmd: List[str] = [self.submit_executable]
 
-        if othctl_runtime_config.submit_queue:
-            submit_cmd.extend(["-p", othctl_runtime_config.submit_queue])
-        elif othctl_runtime_config.batch_queue:
-            submit_cmd.extend(["-p", othctl_runtime_config.batch_queue])
+        if get_config().submit_queue:
+            submit_cmd.extend(["-p", str(get_config().submit_queue)])
+        elif get_config().batch_queue:
+            submit_cmd.extend(["-p", str(get_config().batch_queue)])
 
-        if othctl_runtime_config.submit_args:
-            submit_cmd.extend(othctl_runtime_config.submit_args.split())
+        if get_config().submit_args:
+            submit_cmd.extend(str(get_config().submit_args).split())
 
-        if othctl_runtime_config.submit_acct:
-            submit_cmd.extend(["-A", othctl_runtime_config.submit_acct])
-        elif othctl_runtime_config.project_id:
-            submit_cmd.extend(["-A", othctl_runtime_config.project_id])
+        if get_config().submit_acct:
+            submit_cmd.extend(["-A", str(get_config().submit_acct)])
+        elif get_config().project_id:
+            submit_cmd.extend(["-A", str(get_config().project_id)])
 
         submit_cmd.append(job.batch_script)
 
-        self._logger.log_info(" ".join(submit_cmd))
+        oh.log_info(" ".join(submit_cmd))
 
         with open(self.submit_stdout_file, "w") as stdout, open(
             self.submit_stderr_file, "w"
@@ -46,16 +83,29 @@ class Slurm(BaseScheduler):
                 submit_cmd, stdout=stdout, stderr=stderr, check=False
             )
 
-        with open(self.submit_stdout_file, "r") as submit_stdout:
+        with open(self.submit_stdout_file) as submit_stdout:
             records = submit_stdout.readlines()
 
         if result.returncode == 0:
             job_id_search = self.job_id_regex.search(records[0])
             if job_id_search:
                 job.id = job_id_search.group(0)
-                self._logger.print(f"SLURM JobID = {job.id}")
+                oh.print(f"SLURM JobID = {job.id}")
         else:
-            with open(self.submit_stderr_file, "r") as submit_stderr:
-                self._logger.log_critical(submit_stderr.read())
+            with open(self.submit_stderr_file) as submit_stderr:
+                oh.log_critical(submit_stderr.read())
 
         return result.returncode
+
+    def get_job_status(self, job_id: str) -> JobStatus:
+        # squeue knows the jobs that are queued or running, sacct also finished ones
+        queries = (
+            ["squeue", "-h", "-j", job_id, "-o", "%T"],
+            ["sacct", "-n", "-X", "-P", "-j", job_id, "-o", "State"],
+        )
+        for query in queries:
+            output = self._query(query)
+            status = parse_job_state(output) if output else None
+            if status is not None:
+                return status
+        return JobStatus(JobState.UNKNOWN)

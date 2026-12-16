@@ -44,37 +44,52 @@ path = "oth/__init__.py"
 target-version = "py37"
 include = [
     "tests/*",
-    "oth/cli/*",
-    "oth/config.py",
-    "oth/libraries/output_hub/*",
-    "oth/libraries/repositories/*",
-    "oth/libraries/oth_database_loggers/*",
-    "oth/libraries/input_files.py",
-    "oth/libraries/rgt_test.py",
-    "oth/schedulers/*"
+    "oth/*",
+    "scripts/*.py",
 ]
 
 [tool.ruff.lint]
-ignore = [
-    "FA100"
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort (import sorting)
+    "N",    # pep8-naming
+    "B",    # flake8-bugbear (likely bugs)
+    "UP",   # pyupgrade (modern syntax for the target version)
+    "C4",   # flake8-comprehensions
+    "SIM",  # flake8-simplify
+    "DTZ",  # flake8-datetimez (timezone-naive datetimes)
+    "PIE",  # flake8-pie
+    "A",    # flake8-builtins (shadowed builtins)
+    "ISC",  # flake8-implicit-str-concat
+    "ICN",  # flake8-import-conventions
+    "LOG",  # flake8-logging
+    "G",    # flake8-logging-format
+    "PGH",  # pygrep-hooks (blanket noqa / type: ignore)
+    "FLY",  # flynt (prefer f-strings to join)
+    "RUF",  # ruff-specific rules (includes unused noqa)
 ]
-extend-select = [
-    "DTZ"
+ignore = [
+    "E501",    # line length is handled by `ruff format`
+    "FA100",   # `from __future__ import annotations` is not required
+    "RUF005",  # collection literal concatenation
+    "RUF012",  # mutable class attributes
+    "SIM105",  # contextlib.suppress instead of try/except/pass
 ]
 
 [tool.mypy]
 files = [
     "tests",
-    "oth/cli",
-    "oth/libraries/output_hub",
-    "oth/libraries/repositories",
-    "oth/libraries/oth_database_loggers",
-    "oth/schedulers"
+    "oth",
+    "scripts",
 ]
+namespace_packages = true
+explicit_package_bases = true
 ignore_missing_imports = true
-
-[tool.pytest_env]
-OTHCTL_MACHINE = "minimal_machine"
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
 
 [tool.pytest.ini_options]
 testpaths = [

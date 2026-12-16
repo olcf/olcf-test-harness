@@ -2,7 +2,8 @@ import argparse as ap
 import sys
 from pathlib import Path
 
-from oth.libraries.output_hub import OutputHub
+from oth.config import get_config
+from oth.libraries.output_hub import oh
 from oth.schedulers.slurm import Slurm
 
 EXAMPLE_BUILD_SCRIPT: str = """\
@@ -79,8 +80,9 @@ ldd ${BUILD_DIR}/hello_world > ldd.txt
 {{log_execute_start}}
 
 srun -N {{nodes}} -n {{(nodes | int)*(ppn | int)}} --ntasks-per-node={{ppn}} ${BUILD_DIR}/hello_world | tee output.txt
+exit_code=${PIPESTATUS[0]}
 
-{{log_execute_end}}
+{{log_execute_end}} $exit_code
 
 # Ensure we return to the starting directory.
 cd $SCRIPTS_DIR
@@ -89,10 +91,13 @@ cd $SCRIPTS_DIR
 cp $WORK_DIR/* $RESULTS_DIR
 
 # Check the final results.
-check_executable_driver.py -p $RESULTS_DIR -i $HARNESS_ID
+{{check_run}}
 
-# Uncomment this if you want the test to resubmit
-#test_harness_driver.py -r {{max_submissions}} ;;
+# {{max_submissions}} is how many more times this test may resubmit itself, as
+# given by othctl run --max-resubmit (-1 for no limit). Resubmitting is up to
+# the test. To resubmit with the settings of this run and its build, uncomment:
+#{{resubmit_run}}
+# It does nothing when no resubmissions are left.
 """
 
 EXAMPLE_TEST_INPUT: str = """
@@ -130,11 +135,8 @@ int main(int argc, char **argv) {
 
 
 def create(args: ap.Namespace) -> None:
-    oh: OutputHub = OutputHub(__name__)
-    from oth.config import othctl_runtime_config
-
-    if othctl_runtime_config.path_to_tests:
-        path_to_tests: Path = Path(othctl_runtime_config.path_to_tests).absolute()
+    if get_config().path_to_tests:
+        path_to_tests: Path = Path(str(get_config().path_to_tests)).absolute()
     else:
         oh.log_critical("OTHCTL_PATH_TO_TESTS is not set")
         sys.exit(1)
@@ -182,7 +184,7 @@ def create(args: ap.Namespace) -> None:
         app_path: Path = path_to_application / "Source/Common_Scripts"
         test_path: Path = path_to_test / "Scripts"
         if args.scheduler == "slurm":
-            template_name: str = Slurm(oh, use_jinja2=True).batch_script_template_file
+            template_name: str = Slurm(use_jinja2=True).batch_script_template_file
             template_content: str = EXAMPLE_SLURM_TEMPLATE
 
         # scheduler template

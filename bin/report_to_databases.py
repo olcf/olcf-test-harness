@@ -18,8 +18,8 @@ sys.path = [str(prefix)] + sys.path
 
 from oth.libraries.oth_database_loggers.oth_database_logger import OthDatabaseLogger
 from oth.libraries.oth_database_loggers.db_backends.oth_influxdb import InfluxDBLogger
-from oth.libraries.output_hub import OutputHub
-from oth.config import othctl_runtime_config
+from oth.libraries.output_hub import oh
+from oth.config import get_config, init_config
 
 # Initialize argparse ##########################################################
 parser = argparse.ArgumentParser(description="Post a custom metric to Databases")
@@ -32,20 +32,19 @@ parser.add_argument('--dry-run', action='store_true', help="When set, print the 
 
 # Parse command-line arguments #################################################
 args = parser.parse_args()
+oh.configure_from_config(init_config())
 
-logger = OutputHub(
-    name="report_to_db",
-    log_level=args.loglevel,
+oh.configure(
     log_file=None,
     console_log_level=args.loglevel,
     file_log_level=args.loglevel,
 )
 
-db_logger = OthDatabaseLogger(logger=logger)
+db_logger = OthDatabaseLogger()
 
 # db_logger is ready
 
-logger.log_info(f"Enabled {len(db_logger.enabled_backends)} database backends")
+oh.log_info(f"Enabled {len(db_logger.enabled_backends)} database backends")
 
 if args.dry_run:
     for db in db_logger.enabled_backends:
@@ -81,11 +80,11 @@ def format_check(line):
 
 ret = format_check(args.values)
 if not ret[0]:
-    logger.log_error(f"Format check of values failed: {ret[1]}")
+    oh.log_error(f"Format check of values failed: {ret[1]}")
     exit(1)
 ret = format_check(args.keys)
 if not ret[0]:
-    logger.log_error(f"Format check of values failed: {ret[1]}")
+    oh.log_error(f"Format check of values failed: {ret[1]}")
     exit(1)
 
 ################################################################################
