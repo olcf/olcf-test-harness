@@ -404,7 +404,7 @@ def test_completion_round_trip(tmp_path: Path, make_config) -> None:
 def test_completion_archives_the_run_and_deletes_its_files(
     tmp_path: Path, make_config
 ) -> None:
-    db = make_db(tmp_path, make_config)
+    db = make_db(tmp_path, make_config, OTHCTL_DB_TF_SQLITE_ARCHIVE_WHEN="complete")
     run = Run("app", "test", "/src", "/run", "/build", "user", "host", "machine")
     db.log_run(run)
     completion = finish(db, run)

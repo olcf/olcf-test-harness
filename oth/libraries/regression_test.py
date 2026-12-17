@@ -149,7 +149,7 @@ class Harness:
                 try:
                     future = executor.submit(self.__do_subtest_tasks, subtest)
                     future_to_appname[future] = (
-                        f"{subtest.getNameOfApplication()}.{subtest.getNameOfSubtest()}"
+                        f"{subtest.get_name_of_application()}.{subtest.get_name_of_subtest()}"
                     )
                 except KeyboardInterrupt:
                     pass

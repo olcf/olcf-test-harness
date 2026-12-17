@@ -184,7 +184,7 @@ def start_application_test(
     max_resubmit=0,
 ):
     oh.print(
-        f"Starting {app_test.getNameOfApplication()}.{app_test.getNameOfSubtest()}."
+        f"Starting {app_test.get_name_of_application()}.{app_test.get_name_of_subtest()}."
     )
 
     # Non-zero exit status is failure
