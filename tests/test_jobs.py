@@ -95,7 +95,7 @@ def test_event_is_logged_to_the_database_and_the_run_archive(
     assert event is not None and event.details == {"exit_code": 3}
     assert (run_dir / "events" / "EXECUTE_FAILED.json").is_file()
     completion = get_db_hub().get_completion(RUN_ID)
-    assert completion is not None and completion.exit_code == 3
+    assert completion is None  # a failed execution should not complete a job
 
 
 @pytest.mark.parametrize(

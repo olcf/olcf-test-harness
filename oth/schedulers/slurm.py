@@ -31,10 +31,14 @@ def parse_job_state(output: str) -> Optional[JobStatus]:
         if not words:
             continue
         state = words[0].upper()
+        try:
+            exit_code = int(line.split("|")[1].split(":")[0])
+        except (IndexError, ValueError):
+            exit_code = None
         if state == "COMPLETED":
-            return JobStatus(JobState.COMPLETED, state)
+            return JobStatus(JobState.COMPLETED, state, exit_code)
         if state in _FAILED:
-            return JobStatus(JobState.FAILED, state)
+            return JobStatus(JobState.FAILED, state, exit_code)
         if state in _PENDING:
             return JobStatus(JobState.PENDING, state)
         if state in _RUNNING:
@@ -100,8 +104,8 @@ class Slurm(BaseScheduler):
     def get_job_status(self, job_id: str) -> JobStatus:
         # squeue knows the jobs that are queued or running, sacct also finished ones
         queries = (
+            ["sacct", "-n", "-X", "-P", "-j", job_id, "-o", "State,ExitCode"],
             ["squeue", "-h", "-j", job_id, "-o", "%T"],
-            ["sacct", "-n", "-X", "-P", "-j", job_id, "-o", "State"],
         )
         for query in queries:
             output = self._query(query)

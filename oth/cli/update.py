@@ -2,15 +2,26 @@ import argparse as ap
 from datetime import datetime, timezone
 from typing import List
 
-from oth.db import Event, EventName, EventState, Run, get_db_hub, job_id, run_status
+from oth.config import get_config
+from oth.db import (
+    Completion,
+    Event,
+    EventName,
+    EventState,
+    FinalState,
+    Run,
+    get_db_hub,
+    job_id,
+    run_status,
+)
 from oth.libraries.output_hub import oh
 from oth.schedulers import create_scheduler
 from oth.schedulers.base import JobState
 
+from .status import duration
+
 
 def update(args: ap.Namespace) -> None:
-    """Ask the schedulers about the unfinished runs, and record the ones whose
-    job failed without telling the harness."""
     db = get_db_hub()
     now = datetime.now(timezone.utc)
 
@@ -23,43 +34,113 @@ def update(args: ap.Namespace) -> None:
 
     checked = 0
     failed = 0
+    completed = 0
     for run in runs:
         events = db.get_events(run.run_id)
-        _, finished = run_status(events, db.get_completion(run.run_id))
+        completion = db.get_completion(run.run_id)
+        label, finished = run_status(events, completion)
         scheduler_job_id = job_id(events)
-        # Local runs have no job, and finished runs have nothing left to learn
-        if finished or not scheduler_job_id or not run.scheduler:
-            continue
 
-        try:
-            scheduler = create_scheduler(run.scheduler)
-        except TypeError as e:
-            oh.log_error(f"Run {run.run_id}: {e}")
+        if finished:
             continue
-
-        checked += 1
-        job_status = scheduler.get_job_status(scheduler_job_id)
-        oh.log_info(
-            f"Run {run.run_id}: job {scheduler_job_id} is "
-            f"{job_status.state.value} {job_status.detail}"
-        )
-        if job_status.state is not JobState.FAILED:
-            continue
-
-        db.log_event(
-            Event(
-                run.run_id,
-                EventName.EXECUTE,
-                EventState.FAILED,
-                details={
-                    "scheduler_state": job_status.detail,
-                },
+        elif label == "BUILDING":
+            checked += 1
+            oh.log_info(f"Run {run.run_id}: is still building")
+            build_start = next(
+                event
+                for event in events
+                if event.name == EventName.BUILD and event.state == EventState.STARTED
             )
-        )
-        failed += 1
-        oh.print(
-            f"{run.run_id} {run.application} {run.test}: job {scheduler_job_id} "
-            f"failed ({job_status.detail}), recorded EXECUTE FAILED."
-        )
+            if now - build_start.time_utc > duration(str(get_config().build_timeout)):
+                db.log_event(
+                    Event(
+                        run.run_id,
+                        EventName.BUILD,
+                        EventState.FAILED,
+                        details={"reason": "TIMEOUT"},
+                    )
+                )
+                failed += 1
+                oh.print(
+                    f"{run.run_id} {run.application} {run.test}: build took too long, recorded BUILD FAILED."
+                )
+        elif not scheduler_job_id or not run.scheduler:
+            continue
+        else:
+            try:
+                scheduler = create_scheduler(run.scheduler)
+            except TypeError as e:
+                oh.log_error(f"Run {run.run_id}: {e}")
+                continue
 
-    oh.print(f"Checked {checked} unfinished runs, {failed} failed.")
+            checked += 1
+            job_status = scheduler.get_job_status(scheduler_job_id)
+            oh.log_info(
+                f"Run {run.run_id}: job {scheduler_job_id} is "
+                f"{job_status.state.value} {job_status.detail}"
+            )
+
+            # if a check event was logged this run would already be complete
+            # therefore, jobs that are done should trigger a completion
+            if job_status.state is JobState.FAILED:
+                # the job may have logged its own failure already
+                if (
+                    db.get_event(run.run_id, EventName.EXECUTE, EventState.FAILED)
+                    is None
+                ):
+                    db.log_event(
+                        Event(
+                            run.run_id,
+                            EventName.EXECUTE,
+                            EventState.FAILED,
+                            details={
+                                "scheduler_state": job_status.detail,
+                            },
+                        )
+                    )
+                failed += 1
+                oh.print(
+                    f"{run.run_id} {run.application} {run.test}: job {scheduler_job_id} "
+                    f"failed ({job_status.detail}), recorded EXECUTE FAILED."
+                )
+                db.log_completion(
+                    Completion(
+                        run.run_id,
+                        FinalState.EXECUTE_FAILED,
+                        now,
+                        scheduler_job_id,
+                        job_status.exit_code,
+                    )
+                )
+            elif job_status.state is JobState.COMPLETED:
+                if (
+                    db.get_event(run.run_id, EventName.EXECUTE, EventState.SUCCESSFUL)
+                    is None
+                ):
+                    db.log_event(
+                        Event(
+                            run.run_id,
+                            EventName.EXECUTE,
+                            EventState.SUCCESSFUL,
+                        )
+                    )
+                completed += 1
+                oh.print(
+                    f"{run.run_id} {run.application} {run.test}: job {scheduler_job_id} "
+                    f"completed, recorded EXECUTE SUCCESSFUL."
+                )
+                db.log_completion(
+                    Completion(
+                        run.run_id,
+                        FinalState.SUCCESSFUL,
+                        now,
+                        scheduler_job_id,
+                        job_status.exit_code,
+                    )
+                )
+            else:
+                continue
+
+    oh.print(
+        f"Checked {checked} unfinished runs, {completed} completed and {failed} failed."
+    )

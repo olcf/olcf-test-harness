@@ -12,6 +12,7 @@ _ACTIVITY = {
     (EventName.SUBMIT, EventState.SUCCESSFUL): "SUBMITTED",
     (EventName.EXECUTE, EventState.STARTED): "EXECUTING",
     (EventName.EXECUTE, EventState.SUCCESSFUL): "EXECUTED",
+    (EventName.EXECUTE, EventState.FAILED): "EXECUTED_WITH_ERROR",
     (EventName.CHECK, EventState.STARTED): "CHECKING",
 }
 
@@ -19,18 +20,11 @@ _ACTIVITY = {
 def run_status(
     events: Sequence[Event], completion: Optional[Completion] = None
 ) -> Tuple[str, bool]:
-    """Return the status label and whether the run is finished.
-
-    The completion, when there is one, is the record of how the run ended and
-    decides the status. Without it the status is derived from the events, which
-    must be in the order they occurred. The check decides when it has ended, with
-    a successful or a failed event. Otherwise the first failed event decides.
-    Either marks the run as finished.
-    """
+    """Return the current status of a run and if it is complete."""
     if completion is not None:
         return completion.final_state.value, True
 
-    ended = [(e.name, final_state_of(e)) for e in events]
+    ended = [(e.name, final_state_of_run(e)) for e in events]
     states = [(name, s) for name, s in ended if s is not None]
     deciding = [s for name, s in states if name is EventName.CHECK] or [
         s for _, s in states
@@ -44,13 +38,10 @@ def run_status(
     return _ACTIVITY[(last.name, last.state)], False
 
 
-def run_time(events: Sequence[Event], now: datetime) -> Optional[timedelta]:
-    """How long the run has executed and checked, or None if it has not started
-    to execute.
-
-    The time starts with the EXECUTE STARTED event. It ends with the CHECK event
-    that is SUCCESSFUL or FAILED, or with an EXECUTE event that FAILED, and until
-    then it runs up to `now`."""
+def run_walltime(
+    events: Sequence[Event], now: datetime, completed: bool = False
+) -> Optional[timedelta]:
+    """The walltime of a run, as computed from the execute and check stages."""
     start: Optional[datetime] = None
     end: Optional[datetime] = None
     for event in events:
@@ -58,7 +49,11 @@ def run_time(events: Sequence[Event], now: datetime) -> Optional[timedelta]:
             start = event.time_utc
         elif (
             event.name is EventName.CHECK and event.state is not EventState.STARTED
-        ) or (event.name is EventName.EXECUTE and event.state is EventState.FAILED):
+        ) or (
+            completed
+            and event.name is EventName.EXECUTE
+            and event.state is not EventState.STARTED
+        ):
             end = event.time_utc
     if start is None:
         return None
@@ -78,12 +73,9 @@ def job_id(events: Sequence[Event]) -> Optional[str]:
     return None
 
 
-def final_state_of(event: Event) -> Optional[FinalState]:
-    """The final state that this event ends a run in, or None if it does not.
-
-    A failed event ends the run in the failed state of its name, and a completed
-    check ends it as successful."""
-    if event.state is EventState.FAILED:
+def final_state_of_run(event: Event) -> Optional[FinalState]:
+    """The final state that this event ends a run in, or None if it does not."""
+    if event.state is EventState.FAILED and event.name is not EventName.EXECUTE:
         return FinalState(f"{event.name.value}_FAILED")
     if event.name is EventName.CHECK and event.state is EventState.SUCCESSFUL:
         return FinalState.SUCCESSFUL
@@ -93,10 +85,7 @@ def final_state_of(event: Event) -> Optional[FinalState]:
 def completion_of(
     event: Event, final_state: FinalState, submit: Optional[Event] = None
 ) -> Completion:
-    """The completion that `event` ends a run with, in `final_state`.
-
-    `submit` is the SUBMIT SUCCESSFUL event of the run, if there is one. It
-    supplies the job id. The exit code is that of the event itself."""
+    """The completion record of a run from a 'completing' event."""
     exit_code = (event.details or {}).get("exit_code")
     return Completion(
         event.run_id,

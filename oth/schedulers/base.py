@@ -24,6 +24,7 @@ class JobStatus(NamedTuple):
 
     state: JobState
     detail: str = ""
+    exit_code: Optional[int] = None
 
 
 class SchedulerJob:

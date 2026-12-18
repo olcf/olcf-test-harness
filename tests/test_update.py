@@ -1,11 +1,11 @@
 from argparse import Namespace
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 import pytest
 
 from oth.cli import update as update_module
-from oth.db import Event, EventName, EventState, Run, get_db_hub
+from oth.db import Event, EventName, EventState, FinalState, Run, get_db_hub
 from oth.schedulers.base import BaseScheduler, JobState, JobStatus
 
 FAILED = JobState.FAILED
@@ -105,7 +105,7 @@ def test_updating_again_does_not_ask_or_record_twice(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    "state", [JobState.PENDING, JobState.RUNNING, JobState.COMPLETED, JobState.UNKNOWN]
+    "state", [JobState.PENDING, JobState.RUNNING, JobState.UNKNOWN]
 )
 def test_other_states_record_nothing(monkeypatch, state) -> None:
     make_run(RUN_A, submitted(RUN_A))
@@ -139,3 +139,95 @@ def test_unsupported_scheduler_is_skipped(capsys) -> None:
     )
     assert "EXECUTE FAILED" not in states_of(RUN_A)
     assert "Checked 0 unfinished runs" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Jobs that completed, and events the job already logged
+# ---------------------------------------------------------------------------
+
+DONE = JobStatus(JobState.COMPLETED, "COMPLETED", 0)
+
+
+def test_completed_job_completes_the_run(monkeypatch) -> None:
+    make_run(RUN_A, submitted(RUN_A))
+    run_update(monkeypatch, StubScheduler({"42": DONE}))
+
+    assert states_of(RUN_A)[-1] == "EXECUTE SUCCESSFUL"
+    completion = get_db_hub().get_completion(RUN_A)
+    assert completion is not None
+    assert completion.final_state is FinalState.SUCCESSFUL
+    assert (completion.job_id, completion.exit_code) == ("42", 0)
+
+
+def test_completed_job_does_not_log_execute_successful_twice(monkeypatch) -> None:
+    events = submitted(RUN_A) + [Event(RUN_A, EventName.EXECUTE, EventState.SUCCESSFUL)]
+    make_run(RUN_A, events)
+    run_update(monkeypatch, StubScheduler({"42": DONE}))
+
+    assert states_of(RUN_A).count("EXECUTE SUCCESSFUL") == 1
+    assert get_db_hub().get_completion(RUN_A) is not None
+
+
+def test_failed_job_records_the_completion_with_exit_code(monkeypatch) -> None:
+    make_run(RUN_A, submitted(RUN_A))
+    run_update(monkeypatch, StubScheduler({"42": JobStatus(FAILED, "FAILED", 3)}))
+
+    completion = get_db_hub().get_completion(RUN_A)
+    assert completion is not None
+    assert completion.final_state is FinalState.EXECUTE_FAILED
+    assert (completion.job_id, completion.exit_code) == ("42", 3)
+
+
+def test_failed_job_does_not_log_execute_failed_twice(monkeypatch) -> None:
+    events = submitted(RUN_A) + [
+        Event(RUN_A, EventName.EXECUTE, EventState.FAILED, details={"exit_code": 3})
+    ]
+    make_run(RUN_A, events)
+    run_update(monkeypatch, StubScheduler({"42": JobStatus(FAILED, "FAILED", 3)}))
+
+    assert states_of(RUN_A).count("EXECUTE FAILED") == 1
+    event = get_db_hub().get_event(RUN_A, EventName.EXECUTE, EventState.FAILED)
+    assert event is not None and event.details == {"exit_code": 3}
+    completion = get_db_hub().get_completion(RUN_A)
+    assert completion is not None
+    assert completion.final_state is FinalState.EXECUTE_FAILED
+
+
+# ---------------------------------------------------------------------------
+# Builds that take too long
+# ---------------------------------------------------------------------------
+
+
+def building(run_id: str, hours: float) -> List[Event]:
+    started = datetime.now(timezone.utc) - timedelta(hours=hours)
+    return [Event(run_id, EventName.BUILD, EventState.STARTED, time_utc=started)]
+
+
+def test_build_past_the_timeout_fails(monkeypatch, make_config) -> None:
+    make_config({"OTHCTL_BUILD_TIMEOUT": "2h"})
+    make_run(RUN_A, building(RUN_A, 3))
+    run_update(monkeypatch, StubScheduler({}))
+
+    event = get_db_hub().get_event(RUN_A, EventName.BUILD, EventState.FAILED)
+    assert event is not None and event.details == {"reason": "TIMEOUT"}
+    completion = get_db_hub().get_completion(RUN_A)
+    assert completion is not None
+    assert completion.final_state is FinalState.BUILD_FAILED
+
+
+def test_build_within_the_timeout_is_left_alone(monkeypatch, make_config) -> None:
+    make_config({"OTHCTL_BUILD_TIMEOUT": "2h"})
+    make_run(RUN_A, building(RUN_A, 1))
+    run_update(monkeypatch, StubScheduler({}))
+
+    assert states_of(RUN_A) == ["BUILD STARTED"]
+    assert get_db_hub().get_completion(RUN_A) is None
+
+
+def test_build_timeout_defaults_to_twelve_hours(monkeypatch) -> None:
+    make_run(RUN_A, building(RUN_A, 11))
+    make_run(RUN_B, building(RUN_B, 13))
+    run_update(monkeypatch, StubScheduler({}))
+
+    assert states_of(RUN_A) == ["BUILD STARTED"]
+    assert states_of(RUN_B) == ["BUILD STARTED", "BUILD FAILED"]

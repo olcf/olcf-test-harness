@@ -10,9 +10,9 @@ from oth.db import (
     FinalState,
     job_id,
     run_status,
-    run_time,
+    run_walltime,
 )
-from oth.db.helpers import completion_of, final_state_of
+from oth.db.helpers import completion_of, final_state_of_run
 from oth.db.schema import Completion
 
 RUN_ID = "01800000-0000-7000-8000-000000000001"
@@ -81,32 +81,32 @@ def test_completion_decides_the_status() -> None:
 NOW = T0 + timedelta(seconds=100)
 
 
-def test_run_time_is_none_before_the_execute_starts() -> None:
-    assert run_time([], NOW) is None
-    assert run_time([event(EventName.BUILD, EventState.STARTED)], NOW) is None
+def test_run_walltime_is_none_before_the_execute_starts() -> None:
+    assert run_walltime([], NOW) is None
+    assert run_walltime([event(EventName.BUILD, EventState.STARTED)], NOW) is None
 
 
-def test_run_time_of_a_running_test_is_up_to_now() -> None:
+def test_run_walltime_of_a_running_test_is_up_to_now() -> None:
     events = [event(EventName.EXECUTE, EventState.STARTED, 10)]
-    assert run_time(events, NOW) == timedelta(seconds=90)
+    assert run_walltime(events, NOW) == timedelta(seconds=90)
 
 
-def test_run_time_ends_with_the_check() -> None:
+def test_run_walltime_ends_with_the_check() -> None:
     events = [
         event(EventName.EXECUTE, EventState.STARTED, 10),
         event(EventName.EXECUTE, EventState.SUCCESSFUL, 30),
         event(EventName.CHECK, EventState.STARTED, 31),
         event(EventName.CHECK, EventState.SUCCESSFUL, 40),
     ]
-    assert run_time(events, NOW) == timedelta(seconds=30)
+    assert run_walltime(events, NOW) == timedelta(seconds=30)
 
 
-def test_run_time_ends_with_a_failed_execute() -> None:
+def test_run_walltime_execute_end_used_when_complete() -> None:
     events = [
         event(EventName.EXECUTE, EventState.STARTED, 10),
-        event(EventName.EXECUTE, EventState.FAILED, 25),
+        event(EventName.EXECUTE, EventState.SUCCESSFUL, 30),
     ]
-    assert run_time(events, NOW) == timedelta(seconds=15)
+    assert run_walltime(events, NOW, completed=True) == timedelta(seconds=20)
 
 
 # ---------------------------------------------------------------------------
@@ -136,17 +136,17 @@ def test_job_id_comes_from_successful_submit(
     [
         (EventName.BUILD, EventState.FAILED, FinalState.BUILD_FAILED),
         (EventName.SUBMIT, EventState.FAILED, FinalState.SUBMIT_FAILED),
-        (EventName.EXECUTE, EventState.FAILED, FinalState.EXECUTE_FAILED),
+        (EventName.EXECUTE, EventState.FAILED, None),
         (EventName.CHECK, EventState.FAILED, FinalState.CHECK_FAILED),
         (EventName.CHECK, EventState.SUCCESSFUL, FinalState.SUCCESSFUL),
         (EventName.EXECUTE, EventState.SUCCESSFUL, None),
         (EventName.BUILD, EventState.STARTED, None),
     ],
 )
-def test_final_state_of(
+def test_final_state_of_run(
     name: EventName, state: EventState, expected: Optional[FinalState]
 ) -> None:
-    assert final_state_of(event(name, state)) is expected
+    assert final_state_of_run(event(name, state)) is expected
 
 
 # ---------------------------------------------------------------------------

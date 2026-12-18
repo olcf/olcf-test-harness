@@ -133,6 +133,11 @@ class OthctlRuntimeConfig:
         self.git_ssh_server_url = get("OTHCTL_GIT_SSH_SERVER_URL")
         self.git_https_server_url = get("OTHCTL_GIT_HTTPS_SERVER_URL")
 
+        # Build settings
+        self.build_timeout = get(
+            "OTHCTL_BUILD_TIMEOUT", default="12h", regex=r"^\d+(s|m|h)$"
+        )
+
         # Queueing defaults
         self.batch_queue = get("OTHCTL_BATCH_QUEUE")
         self.project_id = get("OTHCTL_PROJECT_ID")
