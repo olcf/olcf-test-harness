@@ -231,3 +231,27 @@ def test_build_timeout_defaults_to_twelve_hours(monkeypatch) -> None:
 
     assert states_of(RUN_A) == ["BUILD STARTED"]
     assert states_of(RUN_B) == ["BUILD STARTED", "BUILD FAILED"]
+
+
+# ---------------------------------------------------------------------------
+# The time the job ended
+# ---------------------------------------------------------------------------
+
+ENDED = datetime(2026, 12, 18, 10, 30, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "status, name, state",
+    [
+        (JobStatus(JobState.COMPLETED, "COMPLETED", 0, ENDED), "EXECUTE", "SUCCESSFUL"),
+        (JobStatus(FAILED, "FAILED", 1, ENDED), "EXECUTE", "FAILED"),
+    ],
+)
+def test_the_job_end_time_is_the_time_of_the_event(
+    monkeypatch, status, name, state
+) -> None:
+    make_run(RUN_A, submitted(RUN_A))
+    run_update(monkeypatch, StubScheduler({"42": status}))
+
+    event = get_db_hub().get_event(RUN_A, EventName(name), EventState(state))
+    assert event is not None and event.time_utc == ENDED

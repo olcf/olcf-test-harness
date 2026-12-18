@@ -1,4 +1,5 @@
 import subprocess
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from oth.config import get_config
@@ -22,28 +23,38 @@ _FAILED = {
 
 
 def parse_job_state(output: str) -> Optional[JobStatus]:
-    """The status from the first line of ``squeue -o %T`` or ``sacct -P -o State``.
-
-    Returns None when there is no line. A state such as ``CANCELLED by 123`` is
-    read by its first word."""
+    """The status from the first line of ``squeue -o %T`` or ``sacct -P -o State,ExitCode,End``."""
     for line in output.splitlines():
-        words = line.split("|")[0].split()
+        columns = line.split("|")
+
+        # state
+        words = columns[0].split()
         if not words:
             continue
         state = words[0].upper()
+        # exit code
         try:
-            exit_code = int(line.split("|")[1].split(":")[0])
+            exit_code = int(columns[1].split(":")[0])
         except (IndexError, ValueError):
             exit_code = None
+        # end time
+        try:
+            end_time = datetime.strptime(
+                columns[2].strip(), "%Y-%m-%dT%H:%M:%S"
+            ).astimezone(timezone.utc)
+        except (IndexError, ValueError):
+            end_time = None
+
         if state == "COMPLETED":
-            return JobStatus(JobState.COMPLETED, state, exit_code)
+            return JobStatus(JobState.COMPLETED, state, exit_code, end_time)
         if state in _FAILED:
-            return JobStatus(JobState.FAILED, state, exit_code)
+            return JobStatus(JobState.FAILED, state, exit_code, end_time)
         if state in _PENDING:
             return JobStatus(JobState.PENDING, state)
         if state in _RUNNING:
             return JobStatus(JobState.RUNNING, state)
         return JobStatus(JobState.UNKNOWN, state)
+
     return None
 
 
@@ -104,7 +115,7 @@ class Slurm(BaseScheduler):
     def get_job_status(self, job_id: str) -> JobStatus:
         # squeue knows the jobs that are queued or running, sacct also finished ones
         queries = (
-            ["sacct", "-n", "-X", "-P", "-j", job_id, "-o", "State,ExitCode"],
+            ["sacct", "-n", "-X", "-P", "-j", job_id, "-o", "State,ExitCode,End"],
             ["squeue", "-h", "-j", job_id, "-o", "%T"],
         )
         for query in queries:

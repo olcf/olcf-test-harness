@@ -96,6 +96,7 @@ def update(args: ap.Namespace) -> None:
                             details={
                                 "scheduler_state": job_status.detail,
                             },
+                            time_utc=job_status.end_time,
                         )
                     )
                 failed += 1
@@ -122,6 +123,7 @@ def update(args: ap.Namespace) -> None:
                             run.run_id,
                             EventName.EXECUTE,
                             EventState.SUCCESSFUL,
+                            time_utc=job_status.end_time,
                         )
                     )
                 completed += 1

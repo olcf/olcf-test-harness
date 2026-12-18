@@ -2,6 +2,7 @@ import os
 import re
 import subprocess
 from abc import ABC, abstractmethod
+from datetime import datetime
 from enum import Enum
 from typing import List, NamedTuple, Optional
 
@@ -20,11 +21,10 @@ class JobState(Enum):
 
 
 class JobStatus(NamedTuple):
-    """The state of a job, and the scheduler's own word for it, if any."""
-
     state: JobState
     detail: str = ""
     exit_code: Optional[int] = None
+    end_time: Optional[datetime] = None
 
 
 class SchedulerJob:

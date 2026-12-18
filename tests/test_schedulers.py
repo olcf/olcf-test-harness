@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from oth.schedulers import lsf, pbs, slurm
@@ -32,6 +34,17 @@ def test_slurm_job_state(output: str, state: JobState, detail: str) -> None:
 def test_slurm_job_state_without_a_line() -> None:
     assert slurm.parse_job_state("") is None
     assert slurm.parse_job_state("\n") is None
+
+
+def test_slurm_job_state_reads_exit_code_and_end_time() -> None:
+    status = slurm.parse_job_state("COMPLETED|0:0|2026-12-18T10:30:00\n")
+    assert status is not None
+    assert (status.state, status.exit_code) == (JobState.COMPLETED, 0)
+    # sacct prints local time
+    assert status.end_time == datetime(2026, 12, 18, 10, 30).astimezone(timezone.utc)
+
+    failed = slurm.parse_job_state("FAILED|3:0|2026-12-18T10:30:00\n")
+    assert failed is not None and failed.exit_code == 3
 
 
 # ---------------------------------------------------------------------------
