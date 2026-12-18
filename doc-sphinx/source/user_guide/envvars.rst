@@ -75,6 +75,19 @@ Queueing
    * - ``OTHCTL_LSF_SUBMIT_AS_STDIN``
      - ``1`` runs ``bsub < script.lsf`` and ``0`` (default) runs ``bsub script.lsf``.
 
+Build
+-----
+
+.. list-table::
+   :widths: 34 66
+   :header-rows: 1
+
+   * - Variable
+     - Description
+   * - ``OTHCTL_BUILD_TIMEOUT``
+     - How long a build may run before ``othctl update`` records it as ``BUILD FAILED`` with the reason ``TIMEOUT``.
+       A number followed by ``s``, ``m`` or ``h`` (default: ``12h``).
+
 Git Repositories
 ----------------
 

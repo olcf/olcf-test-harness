@@ -182,7 +182,7 @@ def test_filtered_run_query_falls_back_after_a_read_error(
 # ---------------------------------------------------------------------------
 
 
-def test_a_failed_event_logs_the_completion_of_the_run() -> None:
+def test_a_failed_check_logs_the_completion_of_the_run() -> None:
     hub = DBHub()
     run = make_run()
     hub.log_run(run)
@@ -195,11 +195,9 @@ def test_a_failed_event_logs_the_completion_of_the_run() -> None:
     assert hub.get_completion(run.run_id) is None
 
     hub.log_event(
-        Event(
-            run.run_id, EventName.EXECUTE, EventState.FAILED, details={"exit_code": 3}
-        )
+        Event(run.run_id, EventName.CHECK, EventState.FAILED, details={"exit_code": 3})
     )
     completion = hub.get_completion(run.run_id)
     assert completion is not None
-    assert completion.final_state is FinalState.EXECUTE_FAILED
+    assert completion.final_state is FinalState.CHECK_FAILED
     assert (completion.job_id, completion.exit_code) == ("7", 3)

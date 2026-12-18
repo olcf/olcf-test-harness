@@ -8,7 +8,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import List, Sequence
 
-from oth.db import Event, Run, get_db_hub, job_id, run_status, run_time
+from oth.db import Event, Run, get_db_hub, job_id, run_status, run_walltime
 from oth.libraries.output_hub import oh
 from oth.libraries.output_hub.terminal import is_terminal
 
@@ -130,7 +130,7 @@ def _render(db, args: ap.Namespace) -> str:
             continue
         if args.not_ok and label == "SUCCESSFUL":
             continue
-        took = run_time(events, now)
+        took = run_walltime(events, now, completed=finished)
         took_text = "-" if took is None else format_duration(took)
         rows.append(
             (
