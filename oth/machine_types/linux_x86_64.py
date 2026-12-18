@@ -85,8 +85,8 @@ class Linux_x86_64(BaseMachine):  # noqa: N801
             {
                 "resubmit_run": resubmit_run_command(
                     self._job_prefix,
-                    self.apptest.getNameOfApplication(),
-                    self.apptest.getNameOfSubtest(),
+                    self.apptest.get_name_of_application(),
+                    self.apptest.get_name_of_subtest(),
                     max_submissions,
                     # Only a run that reuses a build, by --reuse-first-build or
                     # --reuse-build-from-id, passes it on. Others build again.
