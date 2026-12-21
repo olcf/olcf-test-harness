@@ -7,7 +7,7 @@ from uuid import UUID
 from oth.config import get_config
 from oth.libraries.output_hub import oh
 
-from .helpers import completion_of, final_state_of
+from .helpers import completion_of, final_state_of_run
 from .schema import (
     Completion,
     DatabaseBackend,
@@ -78,7 +78,7 @@ class DBHub:
     def log_event(self, event: Event) -> None:
         self._log_all("events", lambda b: b.log_event(event))
 
-        final_state = final_state_of(event)
+        final_state = final_state_of_run(event)
         if final_state is None:
             return
         try:

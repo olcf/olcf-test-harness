@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from oth.db import Event, EventName, EventState, Metrics, Run
-from oth.db.helpers import completion_of, final_state_of
+from oth.db.helpers import completion_of, final_state_of_run
 from oth.db.schema import DatabaseBackend
 
 from .bench_db_write import BACKENDS
@@ -102,7 +102,7 @@ def populate(db: DatabaseBackend) -> None:
                     )
                 )
             # Nothing can be written to a run after its completion
-            final_state = final_state_of(event)
+            final_state = final_state_of_run(event)
             if final_state is not None:
                 submit = db.get_event(
                     run.run_id, EventName.SUBMIT, EventState.SUCCESSFUL
