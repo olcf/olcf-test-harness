@@ -8,13 +8,16 @@ from oth.libraries.regression_test import Harness
 
 def run(args: ap.Namespace) -> None:
 
-    oh.log_info("reading the harness input file")
-    input_file = OthInputFile(
-        inputfilename=args.input_file,
-        app_filter=args.app_filter,
-        test_filter=args.test_filter,
-    )
-    oh.log_info("completed reading the harness input file")
+    if args.application:
+        input_file = OthInputFile(tests=[[args.application, args.test]])
+    else:
+        oh.log_info("reading the harness input file")
+        input_file = OthInputFile(
+            inputfilename=getattr(args, "input_file", "oth.input"),
+            app_filter=args.app_filter,
+            test_filter=args.test_filter,
+        )
+        oh.log_info("completed reading the harness input file")
 
     if len(input_file.get_tests()) == 0:
         oh.print("No tests were found in the input file. Aborting!")

@@ -6,6 +6,7 @@ from oth import __version__
 from oth.config import DB_ONLY, RUN, TESTS, ConfigError, init_config
 from oth.libraries.output_hub import oh
 
+from .avail import avail
 from .checkout import checkout
 from .create import create
 from .info import info
@@ -15,6 +16,7 @@ from .update import update
 
 # The settings each subcommand needs besides the database
 REQUIRED_SETTINGS = {
+    "avail": TESTS,
     "checkout": TESTS,
     "create": TESTS,
     "run": RUN,
@@ -121,10 +123,17 @@ def main() -> None:
         help="test scheduler",
     )
 
+    # avail subparser
+    sub_parsers.add_parser(
+        "avail",
+        help="print the available tests",
+        formatter_class=ap.ArgumentDefaultsHelpFormatter,
+    )
+
     # checkout subparser
     checkout_parser: ap.ArgumentParser = sub_parsers.add_parser(
         "checkout",
-        help="clone the repositories of the applications in the input file",
+        help="clone application repositories from an input file",
         formatter_class=ap.ArgumentDefaultsHelpFormatter,
     )
     checkout_parser.add_argument(
@@ -160,16 +169,28 @@ def main() -> None:
     # run subparser
     run_parser: ap.ArgumentParser = sub_parsers.add_parser(
         "run",
-        help="run test(s)",
+        help="launch application tests",
         formatter_class=ap.ArgumentDefaultsHelpFormatter,
+    )
+    run_parser.add_argument(
+        "application",
+        nargs="?",
+        default=None,
+        help="application of a single test to run",
+    )
+    run_parser.add_argument(
+        "test",
+        nargs="?",
+        default=None,
+        help="name of the single test to run",
     )
     run_parser.add_argument(
         "-i",
         "--input-file",
-        default="oth.input",
+        default=ap.SUPPRESS,  # so an explicit -i can be told apart from the default
         type=str,
         required=False,
-        help="input file",
+        help="input file (default: oth.input)",
     )
     run_parser.add_argument(
         "--shuffle", action="store_true", help="shuffle the test launch order"
@@ -263,7 +284,7 @@ def main() -> None:
     # update subparser
     update_parser: ap.ArgumentParser = sub_parsers.add_parser(
         "update",
-        help="ask the schedulers about unfinished runs and record failed jobs",
+        help="update unfinished runs",
         formatter_class=ap.ArgumentDefaultsHelpFormatter,
     )
     add_run_selection_arguments(update_parser)
@@ -274,6 +295,18 @@ def main() -> None:
         sub_parser = sub_parsers.choices.get(args.subcommand, arg_parser)
         sub_parser.error("unrecognized arguments: {}".format(" ".join(unknown)))
     # additional args validation
+    if args.subcommand == "run":
+        if bool(args.application) != bool(args.test):
+            sub_parsers.choices["run"].error(
+                "give both an application and a test, or neither"
+            )
+        if args.application and (
+            hasattr(args, "input_file") or args.app_filter or args.test_filter
+        ):
+            sub_parsers.choices["run"].error(
+                "an application and test cannot be combined with "
+                "--input-file, --app-filter or --test-filter"
+            )
     if args.subcommand in ("status", "update") and args.start < args.end:
         (status_parser if args.subcommand == "status" else update_parser).error(
             "--start must be at least as far in the past as --end"
@@ -305,7 +338,9 @@ def main() -> None:
     oh.log_info(f"Using machine config: {args.config_file}")
 
     # branch to sub-command
-    if args.subcommand == "checkout":
+    if args.subcommand == "avail":
+        avail(args)
+    elif args.subcommand == "checkout":
         checkout(args)
     elif args.subcommand == "create":
         create(args)
@@ -320,7 +355,7 @@ def main() -> None:
     else:
         # TODO: remove when >= Python 3.7 because we can add required=True to add_subparsers
         raise ValueError(
-            "you must specify a valid subcommand - options: (checkout, create, info, run, status, update)"
+            "you must specify a valid subcommand - options: (avail, checkout, create, info, run, status, update)"
         )
 
     oh.log_info("ending harness")
