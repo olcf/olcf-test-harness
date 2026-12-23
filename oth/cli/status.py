@@ -6,16 +6,18 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from typing import List, Sequence
+from typing import Dict, List
 
-from oth.db import Event, Run, get_db_hub, job_id, run_status, run_walltime
+from oth.db import Event, Run, get_db_hub, job_id, run_status, run_time
 from oth.libraries.output_hub import oh
 from oth.libraries.output_hub.terminal import is_terminal
 
-from .display import color_status, format_duration, format_table, wrap_line
+from .display import color_status, format_duration, wrap_line
 
 _UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 _DURATION = re.compile(r"^(\d+)([smhdw])$")
+
+DEFAULT_STATUS_FORMAT: str = "{run_id:<36.36} {application:<12.12} {test:<20.20} {status:<14.14} {run_tag:<10.10} {job_id:<8.8}"
 
 
 def duration(value: str) -> timedelta:
@@ -40,6 +42,13 @@ def interval(value: str) -> float:
             f"invalid interval {value!r}, expected a number of seconds above 0"
         )
     return seconds
+
+
+class _ColoredStatus(str):
+    def __format__(self, spec: str) -> str:
+        colored = color_status(str(self))
+        text = super().__format__(spec)
+        return colored.replace(str(self), text, 1)
 
 
 # Terminal control codes: the alternate screen leaves the user's scrollback alone,
@@ -113,7 +122,6 @@ def _draw(frame: str, tty: bool) -> None:
 def _render(db, args: ap.Namespace) -> str:
     now = datetime.now(timezone.utc)
 
-    # --limit is applied after the status filter, so it is not passed to the database
     runs: List[Run] = db.get_runs(
         start=now - args.start,
         end=now - args.end,
@@ -121,7 +129,8 @@ def _render(db, args: ap.Namespace) -> str:
         test=args.test,
     )
 
-    rows: List[Sequence[str]] = []
+    rows: List[Dict[str, str]] = []
+    colorize = is_terminal(sys.stdout)
     for run in runs:
         events: List[Event] = db.get_events(run.run_id)
         completion = db.get_completion(run.run_id)
@@ -130,40 +139,39 @@ def _render(db, args: ap.Namespace) -> str:
             continue
         if args.not_ok and label == "SUCCESSFUL":
             continue
-        took = run_walltime(events, now, completed=finished)
-        took_text = "-" if took is None else format_duration(took)
+        _run_time = run_time(events, now, completed=finished)
         rows.append(
-            (
-                str(run.run_id),
-                run.application,
-                run.test,
-                label,
-                took_text,
-                run.scheduler or "-",
-                job_id(events) or "-",
-            )
+            {
+                "application": run.application,
+                "job_id": job_id(events) or "-",
+                "run_id": str(run.run_id),
+                "run_tag": run.run_tag or "-",
+                "run_time": "-" if _run_time is None else format_duration(_run_time),
+                "scheduler": run.scheduler or "-",
+                "status": _ColoredStatus(label) if colorize else label,
+                "test": run.test,
+            }
         )
 
     if not rows:
         return "No runs found."
 
     shown = rows[: args.limit]
-    if is_terminal(sys.stdout):
-        shown = [(*row[:3], color_status(row[3]), *row[4:]) for row in shown]
+    format_str = args.format if "format" in args else DEFAULT_STATUS_FORMAT
     parts: List[str] = [
-        format_table(
-            (
-                "RUN ID",
-                "APPLICATION",
-                "TEST",
-                "STATUS",
-                "RUN TIME",
-                "SCHEDULER",
-                "JOB",
-            ),
-            shown,
+        format_str.format(
+            application="APPLICATION",
+            job_id="JOB ID",
+            run_id="RUN ID",
+            run_tag="RUN TAG",
+            run_time="RUN TIME",
+            scheduler="SCHEDULER",
+            status="STATUS",
+            test="TEST",
         )
     ]
+    for row in shown:
+        parts.append(format_str.format(**row))
     if len(shown) < len(rows):
         parts.append(
             f"\nShowing {len(shown)} of {len(rows)} runs, use --limit to see more."
