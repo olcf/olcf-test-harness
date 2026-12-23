@@ -8,6 +8,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List
 
+from oth.config import get_config
 from oth.db import Event, Run, get_db_hub, job_id, run_status, run_time
 from oth.libraries.output_hub import oh
 from oth.libraries.output_hub.terminal import is_terminal
@@ -157,21 +158,29 @@ def _render(db, args: ap.Namespace) -> str:
         return "No runs found."
 
     shown = rows[: args.limit]
-    format_str = args.format if "format" in args else DEFAULT_STATUS_FORMAT
-    parts: List[str] = [
-        format_str.format(
-            application="APPLICATION",
-            job_id="JOB ID",
-            run_id="RUN ID",
-            run_tag="RUN TAG",
-            run_time="RUN TIME",
-            scheduler="SCHEDULER",
-            status="STATUS",
-            test="TEST",
-        )
-    ]
-    for row in shown:
-        parts.append(format_str.format(**row))
+    format_str: str = DEFAULT_STATUS_FORMAT
+    if "format" in args:
+        format_str = args.format
+    elif get_config().status_format is not None:
+        format_str = str(get_config().status_format)
+    try:
+        parts: List[str] = [
+            format_str.format(
+                application="APPLICATION",
+                job_id="JOB ID",
+                run_id="RUN ID",
+                run_tag="RUN TAG",
+                run_time="RUN TIME",
+                scheduler="SCHEDULER",
+                status="STATUS",
+                test="TEST",
+            )
+        ]
+        for row in shown:
+            parts.append(format_str.format(**row))
+    except Exception:
+        oh.log_critical(f"invalid status format: {format_str!r}", exc_info=True)
+        sys.exit(1)
     if len(shown) < len(rows):
         parts.append(
             f"\nShowing {len(shown)} of {len(rows)} runs, use --limit to see more."
