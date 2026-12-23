@@ -39,7 +39,7 @@ def info(args: ap.Namespace) -> None:
 
     events: List[Event] = db.get_events(run_id)
     metrics: Optional[Metrics] = (
-        db.get_metrics(run_id) if args.json or args.all else None
+        db.get_metrics(run_id) if args.json or args.long else None
     )
     completion: Optional[Completion] = db.get_completion(run_id)
     label, _ = run_status(events, completion)
@@ -62,7 +62,7 @@ def info(args: ap.Namespace) -> None:
     _field("Application", run.application)
     _field("Test", run.test)
     _field("Status", color_status(label) if is_terminal(sys.stdout) else label)
-    if not args.all:
+    if not args.long:
         return
     if run.run_tag:
         _field("Run tag", run.run_tag)

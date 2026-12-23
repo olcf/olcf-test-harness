@@ -160,7 +160,7 @@ def main() -> None:
     )
     info_parser.add_argument("run_id", type=str, help="run id (a UUID)")
     info_parser.add_argument(
-        "-a", "--all", action="store_true", help="print all info, events, and metrics"
+        "-l", "--long", action="store_true", help="print all info, events, and metrics"
     )
     info_parser.add_argument(
         "-j", "--json", action="store_true", help="print the full report as JSON"
