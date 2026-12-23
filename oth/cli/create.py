@@ -149,8 +149,8 @@ def create(args: ap.Namespace) -> None:
     )
 
     if path_to_application.exists():
-        oh.log_warning(
-            f"application '{args.application}' already exists; not creating application"
+        oh.print(
+            f"Application '{args.application}' already exists; not creating application."
         )
     else:
         (path_to_application / "Source/Common_Scripts").mkdir(parents=True)

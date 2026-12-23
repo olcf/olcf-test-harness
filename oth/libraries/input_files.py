@@ -1,4 +1,5 @@
 import re
+from typing import List, Optional, Tuple
 
 # My harness package imports
 from oth.config import get_config
@@ -16,17 +17,20 @@ class OthInputFile:
         inputfilename="rgt.input",
         app_filter=None,
         test_filter=None,
+        tests: Optional[List[Tuple[str, str]]] = None,
     ):
 
-        self.__tests = []
+        self.__tests: List[Tuple[str, str]] = []
         self.__path_to_tests = get_config().path_to_tests
         self.__inputFileName = inputfilename
 
-        # Read the input file. Returns True upon successful read.
-        # If read_file fails, self.__tests is emptied and False is returned
-        self.__read_file(
-            self.__inputFileName, app_filter=app_filter, test_filter=test_filter
-        )
+        if tests is not None:
+            # Explicit [application, test] pairs replace the input file.
+            self.__tests = tests
+        else:
+            self.__read_file(
+                self.__inputFileName, app_filter=app_filter, test_filter=test_filter
+            )
 
         if not self.__path_to_tests:
             raise ValueError(
@@ -95,7 +99,7 @@ class OthInputFile:
                 if include_test:
                     # Add nm_iters parallel copies of the same test
                     for _i in range(nm_iters):
-                        self.__tests.append([app, subtest])
+                        self.__tests.append((app, subtest))
             elif firstword == OthInputFile.include_entry:
                 if len(words) == 2:
                     self.__read_file(words[1])
