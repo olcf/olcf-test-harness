@@ -38,7 +38,7 @@ def run_status(
     return _ACTIVITY[(last.name, last.state)], False
 
 
-def run_walltime(
+def run_time(
     events: Sequence[Event], now: datetime, completed: bool = False
 ) -> Optional[timedelta]:
     """The walltime of a run, as computed from the execute and check stages."""

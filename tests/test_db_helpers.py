@@ -10,7 +10,7 @@ from oth.db import (
     FinalState,
     job_id,
     run_status,
-    run_walltime,
+    run_time,
 )
 from oth.db.helpers import completion_of, final_state_of_run
 from oth.db.schema import Completion
@@ -82,13 +82,13 @@ NOW = T0 + timedelta(seconds=100)
 
 
 def test_run_walltime_is_none_before_the_execute_starts() -> None:
-    assert run_walltime([], NOW) is None
-    assert run_walltime([event(EventName.BUILD, EventState.STARTED)], NOW) is None
+    assert run_time([], NOW) is None
+    assert run_time([event(EventName.BUILD, EventState.STARTED)], NOW) is None
 
 
 def test_run_walltime_of_a_running_test_is_up_to_now() -> None:
     events = [event(EventName.EXECUTE, EventState.STARTED, 10)]
-    assert run_walltime(events, NOW) == timedelta(seconds=90)
+    assert run_time(events, NOW) == timedelta(seconds=90)
 
 
 def test_run_walltime_ends_with_the_check() -> None:
@@ -98,7 +98,7 @@ def test_run_walltime_ends_with_the_check() -> None:
         event(EventName.CHECK, EventState.STARTED, 31),
         event(EventName.CHECK, EventState.SUCCESSFUL, 40),
     ]
-    assert run_walltime(events, NOW) == timedelta(seconds=30)
+    assert run_time(events, NOW) == timedelta(seconds=30)
 
 
 def test_run_walltime_execute_end_used_when_complete() -> None:
@@ -106,7 +106,7 @@ def test_run_walltime_execute_end_used_when_complete() -> None:
         event(EventName.EXECUTE, EventState.STARTED, 10),
         event(EventName.EXECUTE, EventState.SUCCESSFUL, 30),
     ]
-    assert run_walltime(events, NOW, completed=True) == timedelta(seconds=20)
+    assert run_time(events, NOW, completed=True) == timedelta(seconds=20)
 
 
 # ---------------------------------------------------------------------------

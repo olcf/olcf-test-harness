@@ -122,6 +122,9 @@ class OthctlRuntimeConfig:
             "OTHCTL_OUTPUT_LEVEL", default="", regex=r"^(?i:|V|VV|VVV)$"
         )
 
+        # Status command settings
+        self.status_format = get("OTHCTL_STATUS_FORMAT")
+
         # Repository settings
         self.type_of_repository = get("OTHCTL_TYPE_OF_REPOSITORY", default="git")
         self.git_data_transfer_protocol = get(

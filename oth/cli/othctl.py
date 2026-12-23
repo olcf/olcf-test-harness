@@ -11,7 +11,7 @@ from .checkout import checkout
 from .create import create
 from .info import info
 from .run import run
-from .status import duration, interval, status
+from .status import DEFAULT_STATUS_FORMAT, duration, interval, status
 from .update import update
 
 # The settings each subcommand needs besides the database
@@ -160,7 +160,7 @@ def main() -> None:
     )
     info_parser.add_argument("run_id", type=str, help="run id (a UUID)")
     info_parser.add_argument(
-        "-a", "--all", action="store_true", help="print all info, events, and metrics"
+        "-l", "--long", action="store_true", help="print all info, events, and metrics"
     )
     info_parser.add_argument(
         "-j", "--json", action="store_true", help="print the full report as JSON"
@@ -251,6 +251,12 @@ def main() -> None:
         "status",
         help="show the status of runs",
         formatter_class=ap.ArgumentDefaultsHelpFormatter,
+    )
+    status_parser.add_argument(
+        "-f",
+        "--format",
+        default=ap.SUPPRESS,
+        help=f"format string (Python style) for output fields; (application, job_id, run_id, run_tag, run_time, scheduler, status, test) (default: '{DEFAULT_STATUS_FORMAT}')",
     )
     add_run_selection_arguments(status_parser)
     status_parser.add_argument(
