@@ -5,8 +5,8 @@ from typing import List
 
 from oth.config import get_config
 from oth.libraries.repositories import create_repository, get_type_of_repository
+from oth.oth_input_file import TestInputFile
 from oth.output_hub import oh
-from oth.test_input_file import TestInputFile
 
 
 def checkout(args: ap.Namespace) -> None:

@@ -2,8 +2,8 @@ import argparse as ap
 import sys
 
 from oth.libraries.regression_test import Harness
+from oth.oth_input_file import TestInputFile
 from oth.output_hub import oh
-from oth.test_input_file import TestInputFile
 
 
 def run(args: ap.Namespace) -> None:
