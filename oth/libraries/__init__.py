@@ -10,5 +10,4 @@ __all__ = [
     "rgt_loggers",
     "rgt_state",
     "rgt_utilities",
-    "subtest_factory",
 ]

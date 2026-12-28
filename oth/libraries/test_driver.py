@@ -16,10 +16,10 @@ from oth.execution.builder import Builder
 from oth.execution.jobs import run_local_script, submit_batch_script
 from oth.execution.run_context import RunContext
 from oth.libraries import event_files, rgt_utilities
+from oth.libraries.apptest import AppTest
 from oth.libraries.check_run import check_apptest
 from oth.libraries.layout_of_apps_directory import AppTestLayout as Layout
 from oth.libraries.output_hub import oh
-from oth.libraries.subtest_factory import SubtestFactory
 from oth.schedulers import create_scheduler
 
 
@@ -300,7 +300,7 @@ def run_test(
     # afterwards so that the caller and the next test are not affected.
     starting_dir = os.getcwd()
     starting_environ = dict(os.environ)
-    apptest = SubtestFactory.make_subtest(
+    apptest = AppTest(
         name_of_application=app,
         name_of_subtest=test,
         tag=unique_id,

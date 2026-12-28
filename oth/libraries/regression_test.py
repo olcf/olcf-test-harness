@@ -3,8 +3,8 @@
 import random
 import time
 
+from oth.libraries.apptest import AppTest
 from oth.libraries.output_hub import oh
-from oth.libraries.subtest_factory import SubtestFactory
 
 
 class Harness:
@@ -66,7 +66,7 @@ class Harness:
     def _make_subtests(self):
         """Returns one subtest object per (application, test) pair."""
         subtests = [
-            SubtestFactory.make_subtest(
+            AppTest(
                 name_of_application=app_name,
                 name_of_subtest=test_name,
                 tag=self.timestamp,

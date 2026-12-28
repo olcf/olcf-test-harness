@@ -14,9 +14,9 @@ from uuid import UUID
 from oth.config import get_config
 from oth.db import Event, EventName, EventState, Metrics, get_db_hub
 from oth.libraries import event_files
+from oth.libraries.apptest import AppTest
 from oth.libraries.output_hub import oh
 from oth.libraries.rgt_test import RgtTest
-from oth.libraries.subtest_factory import SubtestFactory
 
 
 def form_proper_command_line(path_to_scripts: str, command_line: str) -> str:
@@ -196,7 +196,7 @@ def check_run(
 
     get_config().set_config_override("path_to_tests", str(path_to_test.parent.parent))
     get_config().set_config_override("path_to_run_archive", str(path_to_run.parents[3]))
-    apptest = SubtestFactory.make_subtest(
+    apptest = AppTest(
         name_of_application=path_to_test.parent.name,
         name_of_subtest=path_to_test.name,
         tag=str(run_id),
