@@ -7,7 +7,7 @@ from typing import Generator, List, Optional, Tuple, Union
 from uuid import UUID
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .schema import (
     Completion,

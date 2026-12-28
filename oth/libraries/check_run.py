@@ -15,8 +15,8 @@ from oth.config import get_config
 from oth.db import Event, EventName, EventState, Metrics, get_db_hub
 from oth.libraries import event_files
 from oth.libraries.apptest import AppTest
-from oth.libraries.output_hub import oh
 from oth.libraries.rgt_test import TestDefinitionFile
+from oth.output_hub import oh
 
 
 def form_proper_command_line(path_to_scripts: str, command_line: str) -> str:

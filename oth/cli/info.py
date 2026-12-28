@@ -6,8 +6,8 @@ from typing import List, Optional, Tuple
 from uuid import UUID
 
 from oth.db import Completion, Event, Metrics, Run, get_db_hub, job_id, run_status
-from oth.libraries.output_hub import oh
-from oth.libraries.output_hub.terminal import is_terminal
+from oth.output_hub import oh
+from oth.output_hub.terminal import is_terminal
 
 from .display import color_status, format_duration, format_table, local_time
 

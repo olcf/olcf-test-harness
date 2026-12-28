@@ -4,7 +4,7 @@ import random
 import time
 
 from oth.libraries.apptest import AppTest
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 
 class Harness:

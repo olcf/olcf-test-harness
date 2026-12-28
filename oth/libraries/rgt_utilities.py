@@ -3,7 +3,7 @@
 import os
 
 from oth.db.schema import uuid7
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 #
 # The package provides utilities for the regression test harness.

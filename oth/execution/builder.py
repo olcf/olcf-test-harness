@@ -7,7 +7,7 @@ from pathlib import Path
 
 from oth.execution.environment import job_environment
 from oth.execution.run_context import RunContext
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 
 class Builder:

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Dict, Iterator, Mapping, Union
 
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 
 def job_environment(test_config) -> Dict[str, str]:

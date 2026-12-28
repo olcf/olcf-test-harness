@@ -6,7 +6,6 @@ from typing import List, Optional
 
 import pytest
 
-from oth.config import get_config
 from oth.db import EventName, EventState, Run, get_db_hub
 from oth.job import check as check_job
 from oth.job import event as event_job
@@ -175,8 +174,17 @@ def resubmits(job_environment, monkeypatch) -> List[dict]:
     monkeypatch.setenv("OTHCTL_SCHEDULER_TYPE", "slurm")
     calls: List[dict] = []
 
-    def run_test(application: str, test: str, max_resubmit: int) -> int:
-        calls.append({"application": application, "test": test, "max": max_resubmit})
+    def run_test(
+        application: str, test: str, max_resubmit: int, reuse_build_from=None
+    ) -> int:
+        calls.append(
+            {
+                "application": application,
+                "test": test,
+                "max": max_resubmit,
+                "build": reuse_build_from,
+            }
+        )
         return 0
 
     monkeypatch.setattr(resubmit_job, "run_test", run_test)
@@ -211,15 +219,17 @@ def test_the_new_run_is_given_one_less_resubmission(
     resubmits: List[dict], count: str, remaining: int
 ) -> None:
     assert resubmit(count=count) == 0
-    assert resubmits == [{"application": "app", "test": "t", "max": remaining}]
+    assert resubmits == [
+        {"application": "app", "test": "t", "max": remaining, "build": None}
+    ]
 
 
 def test_the_new_run_can_reuse_a_build(resubmits: List[dict], tmp_path) -> None:
     build = tmp_path / "build"
     build.mkdir()
     assert resubmit("--path-to-build", str(build)) == 0
-    assert get_config().reuse_build_from == str(build)
     assert len(resubmits) == 1
+    assert resubmits[0]["build"] == str(build)
 
 
 def test_a_missing_build_directory_stops_the_resubmit(

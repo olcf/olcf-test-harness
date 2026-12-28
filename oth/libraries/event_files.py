@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, Optional, Union
 
 from oth.db import Event, Run
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 EVENTS_DIRNAME = "events"
 

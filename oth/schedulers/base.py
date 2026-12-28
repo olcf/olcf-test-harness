@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List, NamedTuple, Optional
 
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 # How long a query of the scheduler may take, in seconds
 QUERY_TIMEOUT = 30

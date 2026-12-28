@@ -4,7 +4,7 @@ from typing import List
 
 from oth import __version__
 from oth.config import DB_ONLY, RUN, TESTS, ConfigError, init_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .avail import avail
 from .checkout import checkout

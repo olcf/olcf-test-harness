@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import List
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
 from oth.libraries.repositories import create_repository, get_type_of_repository
+from oth.output_hub import oh
 from oth.test_input_file import TestInputFile
 
 

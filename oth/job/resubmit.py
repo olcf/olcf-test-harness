@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from oth.config import RUN, init_config
-from oth.libraries.output_hub import oh
 from oth.libraries.test_driver import run_test
+from oth.output_hub import oh
 
 
 def max_resubmit(value: str) -> int:

@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from oth.libraries.output_hub import oh
-from oth.libraries.output_hub.logging import Formatter
-from oth.libraries.output_hub.terminal import is_terminal
+from oth.output_hub import oh
+from oth.output_hub.logging import Formatter
+from oth.output_hub.terminal import is_terminal
 
 # ----------------------------------------------------------------------------
 # Printing

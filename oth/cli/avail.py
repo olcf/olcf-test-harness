@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Dict, List
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
-from oth.libraries.output_hub.terminal import is_terminal
+from oth.output_hub import oh
+from oth.output_hub.terminal import is_terminal
 
 
 def avail(args: ap.Namespace) -> None:

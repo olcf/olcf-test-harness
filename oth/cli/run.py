@@ -1,8 +1,8 @@
 import argparse as ap
 import sys
 
-from oth.libraries.output_hub import oh
 from oth.libraries.regression_test import Harness
+from oth.output_hub import oh
 from oth.test_input_file import TestInputFile
 
 

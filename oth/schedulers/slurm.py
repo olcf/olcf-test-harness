@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .base import BaseScheduler, JobState, JobStatus, SchedulerJob
 

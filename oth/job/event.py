@@ -17,7 +17,7 @@ from oth.db import Event, EventName, EventState, get_db_hub
 from oth.job import run_id
 from oth.libraries import event_files
 from oth.libraries.layout_of_apps_directory import AppTestLayout
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 
 def exit_code_event(text: str) -> Tuple[EventState, dict]:

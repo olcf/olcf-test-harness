@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple, Union
 
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 TEST_KEYWORD = "test"
 INCLUDE_KEYWORD = "include"

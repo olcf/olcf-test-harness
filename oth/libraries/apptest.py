@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from oth.libraries.layout_of_apps_directory import AppTestLayout
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 
 class AppTest(AppTestLayout):

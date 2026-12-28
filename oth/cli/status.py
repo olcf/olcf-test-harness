@@ -10,8 +10,8 @@ from typing import Dict, List
 
 from oth.config import get_config
 from oth.db import Event, Run, get_db_hub, job_id, run_status, run_time
-from oth.libraries.output_hub import oh
-from oth.libraries.output_hub.terminal import is_terminal
+from oth.output_hub import oh
+from oth.output_hub.terminal import is_terminal
 
 from .display import color_status, format_duration, wrap_line
 

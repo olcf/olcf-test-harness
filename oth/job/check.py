@@ -11,7 +11,7 @@ from typing import List, Optional
 from oth.config import init_config
 from oth.job import run_id
 from oth.libraries.check_run import check_run
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 
 def main(argv: Optional[List[str]] = None) -> int:

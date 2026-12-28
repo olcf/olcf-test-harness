@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 from oth.schedulers.slurm import Slurm
 
 EXAMPLE_BUILD_SCRIPT: str = """\

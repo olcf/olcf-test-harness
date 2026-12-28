@@ -11,7 +11,7 @@ from oth.execution.environment import (
     working_directory,
 )
 from oth.execution.run_context import RunContext
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 from oth.schedulers import BaseScheduler, SchedulerJob
 
 

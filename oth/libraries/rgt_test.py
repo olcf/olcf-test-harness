@@ -15,8 +15,8 @@ except ModuleNotFoundError:
     YAML_AVAILABLE = False
 
 from oth.libraries import rgt_utilities
-from oth.libraries.output_hub import oh
 from oth.libraries.rgt_utilities import oth_variable_name_modification
+from oth.output_hub import oh
 
 OBTAIN_FROM_ENVIRONMENT = "<obtain_from_environment>"
 """Value of an entry that is to be taken from the shell environment."""

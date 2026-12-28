@@ -56,7 +56,7 @@ from oth.db import (
 from oth.db.schema import DatabaseBackend, DatabaseError
 from oth.db.sqlite import SQLiteDatabase
 from oth.db.text_file import TextFileDatabase
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 STATES: Tuple[EventState, ...] = (EventState.STARTED, EventState.SUCCESSFUL)
 EVENTS_PER_RUN: int = len(EventName) * len(STATES)

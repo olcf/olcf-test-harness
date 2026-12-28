@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from oth.execution.run_context import RunContext
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 from oth.schedulers import BaseScheduler
 
 

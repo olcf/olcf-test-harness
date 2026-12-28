@@ -14,7 +14,7 @@ from oth.db import (
     job_id,
     run_status,
 )
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 from oth.schedulers import create_scheduler
 from oth.schedulers.base import JobState
 
