@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from oth.config import get_config
-from oth.libraries.rgt_utilities import try_symlink, unique_harness_id
+from oth.libraries.oth_utilities import try_symlink, unique_harness_id
 from oth.output_hub import oh
 
 

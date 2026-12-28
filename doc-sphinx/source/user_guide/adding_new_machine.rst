@@ -58,7 +58,6 @@ The below config is a common example of settings including scheduler, Git, and p
     [MachineDetails]
     # Required by ``othctl run`` ############
     # Name this file frontier.ini, and select it with OTHCTL_MACHINE=frontier
-    machine_type = linux_x86_64  # does not imply x86 CPU, just a Unix-based OS
     # options: slurm, pbs, lsf, k8s, openshift
     scheduler_type = slurm
     # note, a local scheduler (e.g., ./<batchscript>) can be enabled by setting on a per-test basis in ``rgt_test_input.{ini,yaml}``

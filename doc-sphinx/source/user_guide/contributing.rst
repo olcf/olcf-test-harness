@@ -12,9 +12,9 @@ Please report bugs to the `OTH GitHub Repository <https://github.com/olcf/olcf-t
 Include the following information in your Issue:
 
 - What are you trying to do?
-- Command-line usage (ie, ``othctl run -i rgt.inp ...``)
+- Command-line usage (ie, ``othctl run -i oth.input ...``)
 - Standard output & error from running
-- The contents of your harness input file (ie, *rgt.inp*)
+- The contents of your harness input file (ie, *oth.input*)
 - The contents of your machine configuration file (*<machine>.ini*)
 - The contents of your test input file (*rgt_test_input.ini* or *.yaml*)
 - The output of ``othctl info --json <run-id>`` for the run, if there is one

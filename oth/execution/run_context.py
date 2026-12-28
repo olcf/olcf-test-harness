@@ -11,7 +11,7 @@ from oth.libraries.job_commands import (
     resubmit_run_command,
     write_config_file,
 )
-from oth.libraries.rgt_test import TestDefinitionFile
+from oth.libraries.oth_test import TestDefinitionFile
 
 
 class RunContext:
@@ -19,7 +19,7 @@ class RunContext:
 
     Attributes:
         apptest: the subtest, which knows the paths of the test and of its run.
-        test_config: the RgtTest read from the test's input file.
+        test_config: the TestDefinitionFile read from the test's input file.
         use_jinja2: whether the test uses the yaml input and so jinja2 templates.
     """
 

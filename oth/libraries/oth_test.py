@@ -14,8 +14,8 @@ try:
 except ModuleNotFoundError:
     YAML_AVAILABLE = False
 
-from oth.libraries import rgt_utilities
-from oth.libraries.rgt_utilities import oth_variable_name_modification
+from oth.libraries import oth_utilities
+from oth.libraries.oth_utilities import oth_variable_name_modification
 from oth.output_hub import oh
 
 OBTAIN_FROM_ENVIRONMENT = "<obtain_from_environment>"
@@ -183,7 +183,7 @@ class TestDefinitionFile:
             exported["batch_queue"] = self.batch_queue
         if self.project_id:
             exported["project_id"] = self.project_id
-        rgt_utilities.set_harness_environment(exported, override=True)
+        oth_utilities.set_harness_environment(exported, override=True)
 
     def _resolve_environment_references(self) -> None:
         """Replaces each <obtain_from_environment> with the shell's value."""

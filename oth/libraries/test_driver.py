@@ -15,7 +15,7 @@ from oth.execution.batch_script import write_batch_script
 from oth.execution.builder import Builder
 from oth.execution.jobs import run_local_script, submit_batch_script
 from oth.execution.run_context import RunContext
-from oth.libraries import event_files, rgt_utilities
+from oth.libraries import event_files, oth_utilities
 from oth.libraries.apptest import AppTest
 from oth.libraries.check_run import check_apptest
 from oth.libraries.layout_of_apps_directory import AppTestLayout as Layout
@@ -282,7 +282,7 @@ def run_test(
     # Without a unique id this is a new run, which has to be logged to the database
     new_run = unique_id is None
     if unique_id is None:
-        unique_id = rgt_utilities.unique_harness_id()
+        unique_id = oth_utilities.unique_harness_id()
         oh.log_info(f"Generated unique id: {unique_id}")
     else:
         # The unique id is the run id in the database, so it must be a UUID
@@ -345,7 +345,7 @@ def run_test(
                 "TEST_SOURCE_DIR": apptest.get_path_to_test_source(),
                 "TEST_RUNARCHIVE_DIR": ra_dir,
             }
-            rgt_utilities.set_harness_environment(apptest_env_vars, override=True)
+            oth_utilities.set_harness_environment(apptest_env_vars, override=True)
 
             exit_values = run_actions(
                 apptest,

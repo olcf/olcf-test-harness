@@ -7,7 +7,5 @@ __all__ = [
     "layout_of_apps_directory",
     "regression_test",
     "repositories",
-    "rgt_loggers",
-    "rgt_state",
-    "rgt_utilities",
+    "oth_utilities",
 ]
