@@ -25,12 +25,14 @@ Execution Overview
 
    * - Subcommand
      - Purpose
+   * - ``othctl avail``
+     - List the tests in the tests directory.
    * - ``othctl create``
      - Create an example application test to start from.
    * - ``othctl checkout``
      - Clone the Git repositories of the applications listed in an input file.
    * - ``othctl run``
-     - Build and submit the tests listed in an input file.
+     - Build and submit the tests listed in an input file, or a single test given on the command line.
    * - ``othctl status``
      - Show a table of recent runs and how far each has progressed.
    * - ``othctl info``

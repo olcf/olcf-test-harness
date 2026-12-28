@@ -11,20 +11,29 @@ from uuid import UUID
 from oth.config import get_config
 from oth.db import Event, EventName, EventState, Run, get_db_hub
 from oth.db import job_id as job_id_of_events
-from oth.libraries import event_files, rgt_utilities
+from oth.execution.batch_script import write_batch_script
+from oth.execution.builder import Builder
+from oth.execution.jobs import run_local_script, submit_batch_script
+from oth.execution.run_context import RunContext
+from oth.libraries import event_files, oth_utilities
+from oth.libraries.apptest import AppTest
 from oth.libraries.check_run import check_apptest
 from oth.libraries.layout_of_apps_directory import AppTestLayout as Layout
-from oth.libraries.output_hub import oh
-from oth.libraries.subtest_factory import SubtestFactory
-from oth.machine_types.machine_factory import MachineFactory
+from oth.output_hub import oh
+from oth.schedulers import create_scheduler
 
 
-def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=False):
+def run_actions(
+    apptest,
+    run_id,
+    actions,
+    separate_build_stdio=False,
+    new_run=False,
+    reuse_first_build=False,
+):
     """
     Generates and executes scripts to build, submit, and check a test,
     as selected by actions. Returns the exit value of each action.
-
-    This function uses the machine_types library.
 
     """
     ra_dir = apptest.get_path_to_runarchive()
@@ -34,13 +43,10 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
         db.log_event(event)
         event_files.write_event_file(event, ra_dir)
 
-    # Instantiate the machine for this computer.
-    mymachine = MachineFactory.create_machine(
-        apptest, separate_build_stdio=separate_build_stdio
-    )
+    context = RunContext.create(apptest, reuse_first_build)
 
     # If the test needs to be run in serial outside of the scheduler, do that now
-    if mymachine.test_config.get_run_local():
+    if context.run_local:
         actions["build"] = True
         actions["submit"] = False
         actions["run_local"] = True
@@ -78,11 +84,11 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
     # -----------------------------------------------------
     build_exit_value = 0
     if actions["build"]:
-        # Build the executable for this test on the specified machine
+        # Build the executable for this test
         scripts_dir = os.getcwd()
         log_event(Event(run_id, EventName.BUILD, EventState.STARTED))
         try:
-            build_exit_value = mymachine.build_executable()
+            build_exit_value = Builder(context, separate_build_stdio).build()
         except KeyboardInterrupt:
             oh.log_critical("Detected CTRL+C, aborting build.")
             os.chdir(scripts_dir)
@@ -116,10 +122,13 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
         # The batch script gets the number of resubmissions still allowed as
         # {{max_submissions}}. -1 means no limit.
         max_resubmit = actions["max_resubmit"]
-        mymachine.set_max_submissions(max_resubmit)
+        context.set_max_submissions(max_resubmit)
 
         # Create the batch script
-        make_batch_script_status = mymachine.make_batch_script()
+        scheduler = create_scheduler(
+            get_config().scheduler_type, use_jinja2=context.use_jinja2
+        )
+        make_batch_script_status = write_batch_script(context, scheduler)
 
         # Submit the batch script
         if make_batch_script_status:
@@ -127,13 +136,15 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
             oh.log_info(f"Submitting, resubmissions allowed: {max_resubmit}.")
             log_event(Event(run_id, EventName.SUBMIT, EventState.STARTED))
             try:
-                submit_exit_value = mymachine.submit_batch_script()
+                submit_exit_value, submitted_id = submit_batch_script(
+                    context, scheduler
+                )
             except BaseException:
                 log_event(Event(run_id, EventName.SUBMIT, EventState.FAILED))
                 raise
 
             if submit_exit_value == 0:
-                job_id = mymachine.job_id or "0"
+                job_id = submitted_id or "0"
                 if job_id == "0":
                     message = "Submit error, failed to retrieve the job id."
                     oh.log_critical(message)
@@ -157,7 +168,7 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
             submit_exit_value = 1
     elif actions["run_local"] and (build_exit_value == 0):
         # then run the job locally
-        make_batch_script_status = mymachine.make_batch_script()
+        make_batch_script_status = write_batch_script(context)
 
         if make_batch_script_status:
             # run the batch script locally
@@ -169,7 +180,7 @@ def run_actions(apptest, run_id, actions, separate_build_stdio=False, new_run=Fa
                 message = f"The kill file '{kill_file}' has been created.\n"
                 oh.log_info(message)
             try:
-                run_exit_value = mymachine.run_local_script()
+                run_exit_value = run_local_script(context)
             except BaseException:
                 log_event(Event(run_id, EventName.EXECUTE, EventState.FAILED))
                 raise
@@ -214,6 +225,8 @@ def run_test(
     max_resubmit=0,
     unique_id=None,
     separate_build_stdio=False,
+    reuse_build_from=None,
+    reuse_first_build=False,
 ):
     """Builds, submits, and/or checks one instance of an application test.
 
@@ -240,6 +253,13 @@ def run_test(
     separate_build_stdio : bool
         Write the stdout and stderr of the build to separate files.
 
+    reuse_build_from : str
+        The build directory of an earlier run. This run uses it, and gives it
+        to the runs that it resubmits, instead of building again.
+
+    reuse_first_build : bool
+        Give the build of this run to the runs that it resubmits.
+
     Returns
     -------
     int
@@ -262,7 +282,7 @@ def run_test(
     # Without a unique id this is a new run, which has to be logged to the database
     new_run = unique_id is None
     if unique_id is None:
-        unique_id = rgt_utilities.unique_harness_id()
+        unique_id = oth_utilities.unique_harness_id()
         oh.log_info(f"Generated unique id: {unique_id}")
     else:
         # The unique id is the run id in the database, so it must be a UUID
@@ -280,9 +300,11 @@ def run_test(
     # afterwards so that the caller and the next test are not affected.
     starting_dir = os.getcwd()
     starting_environ = dict(os.environ)
-    starting_reuse_build_from = get_config().reuse_build_from
-    apptest = SubtestFactory.make_subtest(
-        name_of_application=app, name_of_subtest=test, tag=unique_id
+    apptest = AppTest(
+        name_of_application=app,
+        name_of_subtest=test,
+        tag=unique_id,
+        reuse_build_from=reuse_build_from,
     )
 
     # Besides the main log, this test instance has its own log file.
@@ -313,14 +335,6 @@ def run_test(
             apptest.create_test_workspace()
 
             build_dir = apptest.get_path_to_workspace_build()
-            if (
-                get_config().reuse_build_from
-                and Path(get_config().reuse_build_from).exists()
-            ):
-                build_dir = get_config().reuse_build_from
-            elif get_config().reuse_build_from:
-                # otherwise, update this setting to the current build directory
-                get_config().set_config_override("reuse_build_from", build_dir)
 
             # Update environment with the paths to test directories
             apptest_env_vars = {
@@ -331,10 +345,15 @@ def run_test(
                 "TEST_SOURCE_DIR": apptest.get_path_to_test_source(),
                 "TEST_RUNARCHIVE_DIR": ra_dir,
             }
-            rgt_utilities.set_harness_environment(apptest_env_vars, override=True)
+            oth_utilities.set_harness_environment(apptest_env_vars, override=True)
 
             exit_values = run_actions(
-                apptest, unique_id, actions, separate_build_stdio, new_run
+                apptest,
+                unique_id,
+                actions,
+                separate_build_stdio,
+                new_run,
+                reuse_first_build,
             )
 
             exit_value = 0
@@ -347,6 +366,3 @@ def run_test(
             os.chdir(starting_dir)
             os.environ.clear()
             os.environ.update(starting_environ)
-            get_config().set_config_override(
-                "reuse_build_from", starting_reuse_build_from
-            )

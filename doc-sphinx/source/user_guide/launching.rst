@@ -91,7 +91,7 @@ In the example below, the application **hello_mpi** has two tests, **c_n001** an
 
 .. code-block:: text
 
-    # rgt.input
+    # oth.input
     Test = hello_mpi c_n001
     Test = hello_mpi c_n002
 
@@ -119,6 +119,9 @@ Now you can launch the tests. The input file defaults to *oth.input* in the curr
 
     # Build and submit every test in the input file
     othctl run -i oth.input
+
+    # Build and submit a single test, without an input file
+    othctl run hello_mpi c_n001
 
 ``othctl run`` returns when every test has been built and submitted. The jobs run on the scheduler,
 and each job can check its own results when it ends. Follow them with ``othctl status``:
@@ -150,9 +153,9 @@ more times a test may resubmit, with ``0`` (the default) for none and ``-1`` for
 
 .. code-block:: bash
 
-    othctl run -i rgt.input --max-resubmit 10
+    othctl run -i oth.input --max-resubmit 10
     # Reuse the first build for every resubmission
-    othctl run -i rgt.input --max-resubmit -1 --reuse-first-build
+    othctl run -i oth.input --max-resubmit -1 --reuse-first-build
 
 The job script decides whether to resubmit, by running the ``{{resubmit_run}}`` command (see :ref:`job-script-template`).
 Each resubmitted run is a new run, with a new run ID, and the same settings as the run that submitted it.
@@ -175,9 +178,10 @@ Options that go before the subcommand:
 
 .. code-block:: text
 
-    othctl run [-i INPUT_FILE] [--shuffle] [-o {screen,logfile}] [--max-resubmit N]
+    othctl run [-i INPUT_FILE] [--shuffle] [--max-resubmit N]
                [-sb] [--reuse-first-build] [--reuse-build-from-id ID]
-               [--app-filter APP_FILTER] [--test-filter TEST_FILTER]
+               [--application-filter APPLICATION_FILTER] [--test-filter TEST_FILTER]
+               [application] [test]
 
 .. list-table::
    :widths: 32 68
@@ -185,12 +189,12 @@ Options that go before the subcommand:
 
    * - Option
      - Description
+   * - ``application``, ``test``
+     - Run this one test, without an input file. Give both or neither, and do not combine them with ``-i``, ``--application-filter`` or ``--test-filter``.
    * - ``-i, --input-file``
-     - The input file (default: *rgt.input*).
+     - The input file (default: *oth.input*).
    * - ``--shuffle``
      - Shuffle the order in which tests are launched.
-   * - ``-o, --output {screen,logfile}``
-     - Where test output goes (default: ``screen``).
    * - ``--max-resubmit N``
      - How many times a test may resubmit itself: ``0`` for none (default), ``-1`` for no limit.
    * - ``-sb, --separate-build-stdio``
@@ -199,10 +203,12 @@ Options that go before the subcommand:
      - For tests that resubmit, reuse the build of the first run in the chain.
    * - ``--reuse-build-from-id ID``
      - Reuse the build of the run with this ID.
-   * - ``--app-filter``, ``--test-filter``
+   * - ``--application-filter``, ``--test-filter``
      - Comma-separated strings or regular expressions that select applications or tests from the input file.
 
-``othctl checkout [-i INPUT_FILE] [--app-filter APP_FILTER]`` clones the application repositories.
+``othctl checkout [-i INPUT_FILE] [--application-filter APPLICATION_FILTER]`` clones the application repositories.
+
+``othctl avail`` lists the tests found in the tests directory.
 
 ``othctl create <application> <test> [--scheduler slurm]`` creates an example test in the tests directory.
 

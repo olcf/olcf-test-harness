@@ -5,7 +5,7 @@ from typing import Callable, List, Optional, TypeVar, Union
 from uuid import UUID
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .helpers import completion_of, final_state_of_run
 from .schema import (

@@ -4,19 +4,19 @@ from pathlib import Path
 from typing import List
 
 from oth.config import get_config
-from oth.libraries.input_files import OthInputFile
-from oth.libraries.output_hub import oh
 from oth.libraries.repositories import create_repository, get_type_of_repository
+from oth.oth_input_file import TestInputFile
+from oth.output_hub import oh
 
 
 def checkout(args: ap.Namespace) -> None:
     """Clone the application repositories of the tests in the input file."""
-    input_file = OthInputFile(
-        inputfilename=args.input_file,
-        app_filter=args.app_filter,
+    input_file = TestInputFile(
+        path=args.input_file,
+        application_filter=args.application_filter,
     )
     applications: List[str] = []
-    for application, _test in input_file.get_tests():
+    for application, _test in input_file.tests:
         if application not in applications:
             applications.append(application)
 

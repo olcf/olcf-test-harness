@@ -4,7 +4,7 @@ from typing import List
 
 import yaml
 
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .base import BaseScheduler, SchedulerJob
 

@@ -108,7 +108,6 @@ class OthctlRuntimeConfig:
                 self._resolved[name] = value
             return value
 
-        self.machine_type = get("OTHCTL_MACHINE_TYPE", default="linux_x86_64")
         self.scheduler_type = get("OTHCTL_SCHEDULER_TYPE")
 
         # Logging and output settings (used by oth.libraries.output_hub.oh)
@@ -161,7 +160,6 @@ class OthctlRuntimeConfig:
         self.submit_queue = get("OTHCTL_SUBMIT_QUEUE")
         self.submit_acct = get("OTHCTL_SUBMIT_ACCT")
 
-        self.reuse_build_from = get("OTHCTL_REUSE_BUILD_FROM")
         self.node_metadata_file = get("OTHCTL_NODE_LOCATION_FILE", default="NONE")
 
         # Database settings

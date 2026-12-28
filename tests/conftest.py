@@ -5,7 +5,7 @@ import pytest
 
 import oth.db
 from oth.config import OthctlRuntimeConfig, set_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 BASE_SETTINGS: Dict[str, str] = {
     "OTHCTL_MACHINE": "minimal_machine",

@@ -4,7 +4,7 @@ from typing import List
 
 from oth import __version__
 from oth.config import DB_ONLY, RUN, TESTS, ConfigError, init_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .avail import avail
 from .checkout import checkout
@@ -145,7 +145,7 @@ def main() -> None:
         help="input file",
     )
     checkout_parser.add_argument(
-        "--app-filter",
+        "--application-filter",
         default=[],
         type=comma_separated_items,
         required=False,
@@ -196,15 +196,6 @@ def main() -> None:
         "--shuffle", action="store_true", help="shuffle the test launch order"
     )
     run_parser.add_argument(
-        "-o",
-        "--output",
-        default="screen",
-        type=str,
-        choices=("screen", "logfile"),
-        required=False,
-        help="test output method",
-    )
-    run_parser.add_argument(
         "--max-resubmit",
         default=0,
         type=max_resubmit,
@@ -232,7 +223,7 @@ def main() -> None:
         help="re-use build from specified test ID",
     )
     run_parser.add_argument(
-        "--app-filter",
+        "--application-filter",
         default=[],
         type=comma_separated_items,
         required=False,
@@ -307,11 +298,11 @@ def main() -> None:
                 "give both an application and a test, or neither"
             )
         if args.application and (
-            hasattr(args, "input_file") or args.app_filter or args.test_filter
+            hasattr(args, "input_file") or args.application_filter or args.test_filter
         ):
             sub_parsers.choices["run"].error(
                 "an application and test cannot be combined with "
-                "--input-file, --app-filter or --test-filter"
+                "--input-file, --application-filter or --test-filter"
             )
     if args.subcommand in ("status", "update") and args.start < args.end:
         (status_parser if args.subcommand == "status" else update_parser).error(
@@ -337,7 +328,7 @@ def main() -> None:
     # start harness; oh takes its settings from the config
     oh.configure_from_config(cfg)
     oh.configure(log_file=cfg.log_file or "main.log")
-    oh.log_info("starting harness")
+    oh.log_info("starting oth")
     oh.log_info(f"invoked with: '{' '.join(sys.argv[1:])}'")
 
     oh.log_debug(f"parsed command line options: {args}")
@@ -364,7 +355,7 @@ def main() -> None:
             "you must specify a valid subcommand - options: (avail, checkout, create, info, run, status, update)"
         )
 
-    oh.log_info("ending harness")
+    oh.log_info("ending oth")
 
 
 if __name__ == "__main__":

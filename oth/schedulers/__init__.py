@@ -1,6 +1,6 @@
 from typing import Optional
 
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .base import BaseScheduler, SchedulerJob
 from .k8s import K8S

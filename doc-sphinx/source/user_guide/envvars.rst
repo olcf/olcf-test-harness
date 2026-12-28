@@ -36,8 +36,6 @@ Core Settings
      - Path to a machine configuration file. A bare file name is searched for in the current directory, then in *$OLCF_HARNESS_DIR/configs*.
    * - ``OTHCTL_USE_CONFIG_FILE``
      - Set to ``0`` to skip loading the configuration file.
-   * - ``OTHCTL_MACHINE_TYPE``
-     - Machine type (default: ``linux_x86_64``).
    * - ``OTHCTL_SCHEDULER_TYPE``
      - ``slurm``, ``pbs``, ``lsf``, ``k8s``, or ``openshift``. Required by ``othctl run``.
    * - ``OTHCTL_PATH_TO_TESTS``
@@ -48,8 +46,6 @@ Core Settings
      - The directory for run archives (default: ``OTHCTL_PATH_TO_TESTS``).
    * - ``OTHCTL_SYSTEM_LOG_TAG``
      - A label for the purpose of a launch.
-   * - ``OTHCTL_REUSE_BUILD_FROM``
-     - Path to an earlier build that the launched tests reuse. Usually set for you by ``--reuse-first-build`` or ``--reuse-build-from-id``.
    * - ``OTHCTL_NODE_LOCATION_FILE``
      - Path to a JSON file with the physical location of nodes (default: ``NONE``).
 

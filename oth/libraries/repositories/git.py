@@ -5,7 +5,7 @@ from typing import List, Optional
 from urllib.parse import urlparse
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .base import BaseRepository
 

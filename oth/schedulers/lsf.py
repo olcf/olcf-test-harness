@@ -2,7 +2,7 @@ import subprocess
 from typing import Optional
 
 from oth.config import get_config
-from oth.libraries.output_hub import oh
+from oth.output_hub import oh
 
 from .base import BaseScheduler, JobState, JobStatus, SchedulerJob
 

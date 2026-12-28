@@ -15,9 +15,9 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from oth.config import RUN, get_config, init_config
-from oth.libraries.output_hub import oh
+from oth.config import RUN, init_config
 from oth.libraries.test_driver import run_test
+from oth.output_hub import oh
 
 
 def max_resubmit(value: str) -> int:
@@ -55,15 +55,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     oh.configure_from_config(init_config(required=RUN))
+    build = None
     if args.path_to_build is not None:
         if not args.path_to_build.is_dir():
             oh.log_critical(f"The build directory {args.path_to_build} does not exist.")
             return 1
         build = str(args.path_to_build.absolute())
-        get_config().set_config_override("reuse_build_from", build)
 
     remaining = args.max_resubmit if args.max_resubmit < 0 else args.max_resubmit - 1
-    return run_test(args.application, args.test, max_resubmit=remaining)
+    return run_test(
+        args.application, args.test, max_resubmit=remaining, reuse_build_from=build
+    )
 
 
 if __name__ == "__main__":
