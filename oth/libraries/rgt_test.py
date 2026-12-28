@@ -4,501 +4,238 @@ This module implements the application-test input file, rgt_test_input.{ini,yaml
 
 import configparser
 import os
-import typing
 from pathlib import Path
+from typing import Any, Dict, Optional, Union
 
 try:
     import yaml
 
-    yaml_disabled = False
+    YAML_AVAILABLE = True
 except ModuleNotFoundError:
-    yaml_disabled = True
+    YAML_AVAILABLE = False
 
-# Harness imports
 from oth.libraries import rgt_utilities
 from oth.libraries.output_hub import oh
 from oth.libraries.rgt_utilities import oth_variable_name_modification
 
+OBTAIN_FROM_ENVIRONMENT = "<obtain_from_environment>"
+"""Value of an entry that is to be taken from the shell environment."""
 
-class RgtTest:
-    """This class is the abstraction of regression test input file."""
+# The built-in keys of the Replacements section.
+BUILTIN_KEYS: Dict[str, Dict[str, Any]] = {
+    "batch_filename": {"required": True, "type": str},
+    "batch_queue": {"required": False, "type": str},
+    "build_cmd": {"required": True, "type": str},
+    "check_cmd": {"required": True, "type": str},
+    "job_name": {"required": True, "type": str},
+    "nodes": {"required": True, "type": int, "valid": lambda x: int(x) >= 1},
+    "project_id": {"required": False, "type": str},
+    "report_cmd": {"required": False, "type": str},
+    "use_batch_template": {
+        "required": False,
+        "type": int,
+        "valid": lambda x: int(x) in (0, 1),
+    },
+    "run_local": {"required": False, "type": int, "valid": lambda x: int(x) in (0, 1)},
+}
 
-    # TODO -- Python3.7+, add typing.ClassVar spec
-    HARNESS_SECTION_KEYS = {
-        "application_test_results_dir": "results_dir",
-        "application_test_work_dir": "working_dir",
-        "application_test_build_dir": "build_dir",
-        "application_test_scripts_dir": "scripts_dir",
-        "application_test_harness_id": "harness_id",
-        "log_binary_execute_start": "log_execute_start",
-        "log_binary_execute_end": "log_execute_end",
-        "check_run": "check_run",
-        "max_submissions": "max_submissions",
-    }
-    """Valid key values for the Harness parameter dictionary."""
 
-    OBTAIN_FROM_ENVIRONMENT = "<obtain_from_environment>"
-    """str: The string value for an entry that indicates to get the value from the shell environment."""
+class TestDefinitionFile:
+    """The settings of a test, read from its input file.
 
-    def __init__(self, filename: str):
-        """The constructor of the RgtTest class.
+    Attributes:
+        input_file: Path of the input file (.ini or .yaml).
+        builtin_params: Entries of the Replacements section that the harness knows.
+        user_params: The other entries of the Replacements section.
+        environment: Entries of the EnvVars section (ini only).
+        harness_params: Values the harness adds, such as the directories of the run.
+    """
 
-        Parameters
-        ----------
-        filename : str
-            The name to the rgt_test.py input file. The input file contains
-            test settings, environmental varibles settings and other information
-            to run a test/application.
-        """
+    def __init__(self, input_file: Union[str, Path]):
+        self.input_file = Path(input_file)
+        self.builtin_params: Dict[str, Any] = {}
+        self.user_params: Dict[str, Any] = {}
+        self.environment: Dict[str, str] = {}
+        self.harness_params: Dict[str, str] = {}
 
-        self.__inputfile = filename
-
-        self.__builtin_params: typing.Dict[str, str] = {}
-        """dict: The buitin parameters of the application-test input file."""
-
-        self.__user_params: typing.Dict[str, str] = {}
-        """dict: A dictionary of the keys and values that are not builtin params.
-
-        These keys and values are found in the "Replacements" section of the
-        application-test input file. These key-values are not builtin key-values.
-        """
-
-        self.__environ: typing.Dict[str, str] = {}
-        """dict: A dictionary of the environmental variables in the application-test input file.
-
-        The dictonary store the keys and values of the EnvVars section of the application-test
-        input file.
-        """
-
-        self._harness_params: typing.Dict[str, str] = {}
-        """A dictionary: A dictionary of keys and values needed by the harness
-
-            The keys of the dictionary are strings, and the corrsponding values
-            are strings. See the class variable HARNESS_KEYS for valid keys.
-        """
-
-        # dict of builtin keys - value indicates whether it is required
-        self.__builtin_keys = {
-            "batch_filename": {"required": True, "type": str},
-            "batch_queue": {"required": False, "type": str},
-            "build_cmd": {"required": True, "type": str},
-            "check_cmd": {"required": True, "type": str},
-            "job_name": {"required": True, "type": str},
-            "nodes": {
-                "required": True,
-                "type": int,
-                "valid": lambda x: bool(int(x) >= 1),
-            },
-            "project_id": {"required": False, "type": str},
-            "report_cmd": {"required": False, "type": str},
-            "use_batch_template": {
-                "required": False,
-                "type": int,
-                "valid": lambda x: bool(int(x) == 1 or int(x) == 0),
-            },
-            "run_local": {
-                "required": False,
-                "type": int,
-                "valid": lambda x: bool(int(x) == 1 or int(x) == 0),
-            },
-        }
-
-    def __str__(self):
-        message = "\n"
-        message += "RgtTest class" + "\n"
-        message += "-------------" + "\n"
-        message += f"Input file name: {self.test_input_filename}\n\n"
-        message += "Environmental Variables" + "\n"
-        message += "-----------------------" + "\n"
-        for key, value in self.test_environment.items():
-            message += f"{key} = {value}\n"
-        message += "\n\n"
-        message += "builtin params" + "\n"
-        message += "-----------------------" + "\n"
-        for key, value in self.builtin_parameters.items():
-            message += f"{key} = {value}\n"
-        message += "\n\n"
-        message += "user params" + "\n"
-        message += "-----------------------" + "\n"
-        for key, value in self.user_parameters.items():
-            message += f"{key} = {value}\n"
-        message += "harness params" + "\n"
-        message += "-----------------------" + "\n"
-        for key, value in self.harness_parameters.items():
-            message += f"{key} = {value}\n"
-        message += "\n\n"
-        return message
+    # Frequently used parameters
 
     @property
-    def test_input_filename(self):
-        """str: Returns the application-test input filename."""
-        return self.__inputfile
-
-    #
-    # Methods to manage user parameters and environment
-    #
-    @property
-    def user_parameters(self):
-        """dict: The dictionary user parameters of the application-test input file."""
-        return self.__user_params
-
-    #
-    # Methods to manage builtin parameters
-    #
+    def batch_file(self) -> str:
+        return self.builtin_params["batch_filename"]
 
     @property
-    def builtin_parameters(self):
-        """dict: The dictionary of builtin parameters of the application-test input file."""
-        return self.__builtin_params
-
-    #
-    # Methods to retrieve full test dictionaries
-    #
+    def batch_queue(self) -> Optional[str]:
+        return self.builtin_params.get("batch_queue")
 
     @property
-    def test_environment(self):
-        """dict: Returns a dictionary of the application-test environmental variables."""
-        return self.__environ
-
-    @test_environment.setter
-    def test_environment(self, envvars_view):
-        self.__environ.update(envvars_view)
+    def build_command(self) -> str:
+        return self.builtin_params["build_cmd"]
 
     @property
-    def test_parameters(self):
-        """dict: Returns a dictionary of all key-values in the application-test input file."""
-        parameters = self.builtin_parameters
-        parameters.update(self.user_parameters)
-        parameters.update(self.runtime_environment_params)
-        return parameters
+    def check_command(self) -> str:
+        return self.builtin_params["check_cmd"]
 
-    @test_parameters.setter
-    def test_parameters(self, params):
-        """Updates the appropiate test parameter dictionary.
+    @property
+    def report_command(self) -> Optional[str]:
+        return self.builtin_params.get("report_cmd")
 
-        This method is fragile. Suppose there is builtin and
-        user parameter that has the same key, then only one 1
-        dictionary gets updated. What we really need to know is the
-        section and the key-value to update the appropiate dictionaries.
+    @property
+    def project_id(self) -> Optional[str]:
+        return self.builtin_params.get("project_id")
+
+    @property
+    def use_batch_template(self) -> Optional[Any]:
+        return self.builtin_params.get("use_batch_template")
+
+    @property
+    def run_local(self) -> Optional[Any]:
+        return self.builtin_params.get("run_local")
+
+    @property
+    def replacements(self) -> Dict[str, Any]:
+        """All parameters, by the names the batch template uses.
+
+        An ini template writes a parameter as __name__; a yaml one as name.
         """
-        for k, v in params.items():
-            if self._is_builtin_param(k):
-                self._set_builtin_param(k, v)
-            else:
-                self._set_user_param(k, v)
-
-    @property
-    def harness_parameters(self):
-        """Returns a dictionary of the harness test parameters
-
-        Returns
-        -------
-        dict:
-            The dictionary will have the key values found in
-            HARNESS_SECTION_KEYS.values(), HARNESS_SECTION_KEYS is
-            a dictionary.
-        """
-        return self._harness_params
-
-    @harness_parameters.setter
-    def harness_parameters(self, params):
-        """Updates the harness parameter dictionary.
-
-        Parameters
-        ----------
-        params : dict
-            A dictionary of the harness parameters. The keys and values
-            are strings.
-        """
-        for key, value in params.items():
-            if key in self.HARNESS_SECTION_KEYS.values():
-                self._harness_params[key] = value
-            else:
-                raise ValueError(f"Attempted to set invalid key: {key}")
-
-    def get_test_replacements(self):
-        """Returns a dictionary of key-value replacements from the test input file.
-
-        Returns
-        -------
-            dict:
-                Returns a dictionary with entries of form
-                { ..., "__key1__" : value1, ...} where key1 is a replacement
-                key found in the Replacements section of application-test input file
-                rgt_test_input.ini.
-        """
-
-        def name_mangle(yaml_origin, name):
-            return name if yaml_origin else f"__{name}__"
-
+        is_yaml = self.input_file.suffix == ".yaml"
         replacements = {}
-        is_yaml = self.__inputfile.endswith("yaml")
-        for k, v in (self.builtin_parameters).items():
-            replacements[name_mangle(is_yaml, k)] = v
-
-        for k, v in (self.user_parameters).items():
-            replacements[name_mangle(is_yaml, k)] = v
-
-        for k, v in (self.harness_parameters).items():
-            replacements[name_mangle(is_yaml, k)] = v
-
+        for params in (self.builtin_params, self.user_params, self.harness_params):
+            for key, value in params.items():
+                replacements[key if is_yaml else f"__{key}__"] = value
         return replacements
 
-    #
-    # Convenience methods for retrieving specific parameters
-    #
+    # Reading
 
-    def get_batch_file(self):
-        return self._get_builtin_param("batch_filename")
-
-    def get_batch_queue(self):
-        return self._get_builtin_param("batch_queue")
-
-    def get_build_command(self):
-        return self._get_builtin_param("build_cmd")
-
-    def get_check_command(self):
-        return self._get_builtin_param("check_cmd")
-
-    def get_report_command(self):
-        return self._get_builtin_param("report_cmd")
-
-    def get_use_batch_template(self):
-        return self._get_builtin_param("use_batch_template")
-
-    def get_run_local(self):
-        return self._get_builtin_param("run_local")
-
-    def get_project(self):
-        return self._get_builtin_param("project_id")
-
-    #
-    # Input file readers
-    #
-
-    def read_input_file(self):
-        """Processes the appliction-test input file.
-
-        The functions exits if the application-test input filename
-        is not a permitted value.
-        """
-        if Path(self.test_input_filename).is_file():
-            if self.test_input_filename.endswith("ini"):
-                self._read_rgt_input_ini()
-            elif self.test_input_filename.endswith("yaml"):
-                if yaml_disabled:
-                    raise ImportError(
-                        "import yaml failed, YAML test input file cannot be loaded. Please install pyyaml in the current Python environment."
-                    )
-                self._read_rgt_input_yaml()
-            else:
-                error_message = f"File type of input file {self.test_input_filename} not supported (expected yaml or ini)."
-                raise ValueError(error_message)
-            self._reconcile_with_shell_environment_variables()
-            self._check_parameters()
+    def read_input_file(self) -> None:
+        """Reads and validates the input file."""
+        if not self.input_file.is_file():
+            raise FileNotFoundError(f"Test input file not found: {self.input_file}")
+        if self.input_file.suffix == ".ini":
+            self._read_ini()
+        elif self.input_file.suffix == ".yaml":
+            if not YAML_AVAILABLE:
+                raise ImportError(
+                    "'import yaml' failed, YAML test input file cannot be loaded. "
+                    "Please install pyyaml in the current Python environment."
+                )
+            self._read_yaml()
         else:
-            raise FileNotFoundError(
-                f"Test input file not found: {self.test_input_filename}"
+            raise ValueError(
+                f"File type of input file {self.input_file} not supported (expected yaml or ini)."
             )
+        self._resolve_environment_references()
+        self._validate()
 
-    def print_test_parameters(self):
-        self._print_builtin_parameters()
-        self._print_user_parameters()
-
-    # Private methods
-
-    def _get_builtin_param(self, key):
-        if key in self.builtin_parameters:
-            return (self.builtin_parameters)[key]
-        else:
-            return None
-
-    def _is_builtin_param(self, key):
-        return key in self.__builtin_keys
-
-    def _set_builtin_param(self, key, val):
-        if self._is_builtin_param(key):
-            self.__builtin_params[key] = val
-            return True
-        else:
-            raise ValueError(f"Attempted to set invalid built-in parameter key: {key}")
-
-    def _update_replacement_parameters(self, params_view):
-        """Updates the appropiate replacement parameter dictionary as required."""
-        for k, v in params_view:
-            if self._is_builtin_param(k):
-                self._set_builtin_param(k, v)
-            else:
-                self._set_user_param(k, v)
-
-    def _read_rgt_input_ini(self):
-        rgt_test_config = configparser.ConfigParser()
-        rgt_test_config.read(self.test_input_filename)
-
-        if "Replacements" not in rgt_test_config:
-            raise ValueError("Missing [Replacements] section in test input")
-        else:
-            replace = rgt_test_config["Replacements"]
-        self._update_replacement_parameters(replace.items())
-
-        # Update environment if either batch_queue or project_id is set
-        env_dict = {}
-        bq = self.get_batch_queue()
-        if bq:
-            env_dict["batch_queue"] = bq
-        proj = self.get_project()
-        if proj:
-            env_dict["project_id"] = proj
-        rgt_utilities.set_harness_environment(env_dict, override=True)
-
-        if "EnvVars" in rgt_test_config:
-            env_vars = rgt_test_config["EnvVars"]
-            self.test_environment = env_vars
-
-    def _read_rgt_input_yaml(self):
-        with open(self.test_input_filename) as file:
-            test_yaml_raw = yaml.safe_load(file)
-
-        # Catch a few fatal errors and throw exceptions if encountered
-        if "replacements" not in test_yaml_raw:
-            raise ValueError("Missing Replacements section in YAML test input")
-        elif "variables" in test_yaml_raw and not isinstance(
-            test_yaml_raw["variables"], dict
+    def log_parameters(self) -> None:
+        for title, params in (
+            ("Builtin", self.builtin_params),
+            ("User", self.user_params),
         ):
-            # variables must be a single key-value dict, not a list of dicts
+            oh.log_info(f"OTHCTL Test Parameters - {title}")
+            oh.log_info("=" * (len(title) + 26))
+            for key, value in params.items():
+                oh.log_info(f"{key}={value}")
+
+    def _read_ini(self) -> None:
+        config = configparser.ConfigParser()
+        config.read(str(self.input_file))
+        if "Replacements" not in config:
+            raise ValueError("Missing [Replacements] section in test input")
+        self._add_replacements(config["Replacements"].items())
+        self._export_queue_and_project()
+        if "EnvVars" in config:
+            self.environment.update(config["EnvVars"])
+
+    def _read_yaml(self) -> None:
+        with self.input_file.open() as file:
+            raw = yaml.safe_load(file)
+        if "replacements" not in raw:
+            raise ValueError("Missing Replacements section in YAML test input")
+        variables = raw.get("variables")
+        if "variables" in raw and not isinstance(variables, dict):
             raise ValueError(
                 "Variables are provided in the YAML test input, but is not a dictionary"
             )
 
-        if "variables" in test_yaml_raw:
-            # then do string formatting only for string data types
-            rgt_test_config = {
-                k: v.format(**test_yaml_raw["variables"]) if isinstance(v, str) else v
-                for k, v in test_yaml_raw["replacements"].items()
+        replacements = raw["replacements"]
+        if variables is not None:
+            # Format only the strings
+            replacements = {
+                key: value.format(**variables) if isinstance(value, str) else value
+                for key, value in replacements.items()
             }
-        else:
-            # then no variable usage, just copy replacements block to test config
-            rgt_test_config = test_yaml_raw["replacements"]
+        self._add_replacements(replacements.items())
+        self._export_queue_and_project()
+        # EnvVars is not supported in YAML format
 
-        self._update_replacement_parameters(rgt_test_config.items())
+    def _add_replacements(self, items) -> None:
+        for key, value in items:
+            if key in BUILTIN_KEYS:
+                self.builtin_params[key] = value
+            else:
+                self.user_params[key] = value
 
-        # Update environment if either batch_queue or project_id is set
-        env_dict = {}
-        bq = self.get_batch_queue()
-        if bq:
-            env_dict["batch_queue"] = bq
-        proj = self.get_project()
-        if proj:
-            env_dict["project_id"] = proj
-        rgt_utilities.set_harness_environment(env_dict, override=True)
+    def _export_queue_and_project(self) -> None:
+        """Puts batch_queue and project_id, when set, in the harness environment."""
+        exported = {}
+        if self.batch_queue:
+            exported["batch_queue"] = self.batch_queue
+        if self.project_id:
+            exported["project_id"] = self.project_id
+        rgt_utilities.set_harness_environment(exported, override=True)
 
-        # EnvVars and RuntimeEnvironmentParams are not supported in YAML format
-        self.test_environment = {}
-        self.runtime_environment_params = {}
-
-    def _reconcile_with_shell_environment_variables(self):
-        # Resolve any <obtain_from_environment> variables
-        for key, value in self.__builtin_params.items():
-            if value == self.OBTAIN_FROM_ENVIRONMENT:
-                key_modified = oth_variable_name_modification(key)
-                tmp_value = os.getenv(key_modified)
-                if tmp_value:
-                    self.__builtin_params[key] = tmp_value
-                else:
-                    error_message = f"Unable to find environment variable to fulfill self.__builtin_params[{key}]={value}."
-                    raise ValueError(error_message)
-
-        # Reconcile the user parameters, self.__user_params, with
-        # the shell environment variables.
-        for key, value in self.__user_params.items():
-            if value == self.OBTAIN_FROM_ENVIRONMENT:
-                key_modified = oth_variable_name_modification(key)
-                tmp_value = os.getenv(key_modified)
-                if tmp_value:
-                    self.__user_params[key] = tmp_value
-                else:
-                    error_message = f"Unable to find environment variable to fulfill self.__user_params[{key}]={value}."
-                    raise ValueError(error_message)
-
-        # Reconcile the environment parameters, self.__environ, with
-        # the shell environment variables.
-        for key, value in self.__environ.items():
-            if value == self.OBTAIN_FROM_ENVIRONMENT:
-                key_modified = oth_variable_name_modification(key)
-                tmp_value = os.getenv(key_modified)
-                if tmp_value:
-                    self.__environ[key] = tmp_value
-                else:
-                    error_message = f"Unable to reconcile shell environmental variables and self.__environ[{key}]={value}."
-                    raise ValueError(error_message)
-
-    def _check_parameters(self):
-        # Check validation parameters for input
-        # Start with the required flag
-        errs = []
-        for k, params in self.__builtin_keys.items():
-            if (
-                "required" in params
-                and params["required"]
-                and k not in self.builtin_parameters
-            ):
-                errs.append(f"\tRequired test input parameter {k} is not set!")
-
-        # Check type
-        for k, params in self.__builtin_keys.items():
-            valid_type = True
-            if "type" in params and k in self.builtin_parameters:
-                # All params are strings, so no need to test that
-                # Check int
-                if params["type"] is int and not (
-                    isinstance(self.builtin_parameters[k], int)
-                    or self.builtin_parameters[k].lstrip("-").isdigit()
-                ):
-                    valid_type = False  # Need to reference in lambda function
-                    errs.append(
-                        f"\tTest input parameter {k} is not type {params['type']!s}!"
+    def _resolve_environment_references(self) -> None:
+        """Replaces each <obtain_from_environment> with the shell's value."""
+        for name, params in (
+            ("builtin_params", self.builtin_params),
+            ("user_params", self.user_params),
+            ("environment", self.environment),
+        ):
+            for key, value in params.items():
+                if value != OBTAIN_FROM_ENVIRONMENT:
+                    continue
+                shell_value = os.getenv(oth_variable_name_modification(key))
+                if not shell_value:
+                    raise ValueError(
+                        f"Unable to find environment variable to fulfill {name}[{key}]={value}."
                     )
+                params[key] = shell_value
 
-                # Check file
-                if params["type"] == "file":
-                    # Check whether it exists
-                    if not Path(self.builtin_parameters[k]).exists():
-                        errs.append(
-                            "\tTest input parameter {k} is expected to be a file, but does not exist:{self.builtin_parameters[k]}!"
-                        )
+    def _validate(self) -> None:
+        """Checks the builtin parameters and converts each to its declared type.
 
-                    # Check whether is executable
-                    if not os.access(self.builtin_parameters[k], os.X_OK):
-                        errs.append(
-                            f"\tTest input parameter {k} is not executable: {self.builtin_parameters[k]}!"
-                        )
+        Raises ValueError listing every problem found.
+        """
+        errors = []
+        for key, rules in BUILTIN_KEYS.items():
+            if key not in self.builtin_params:
+                if rules["required"]:
+                    errors.append(f"Required parameter {key} is not set")
+                continue
 
-            if ("valid" in params and k in self.builtin_parameters) and (
-                not valid_type or not params["valid"](self.builtin_parameters[k])
-            ):
-                errs.append(f"\tTest input parameter {k} failed validation!")
+            value = self.builtin_params[key]
+            if value is None:
+                errors.append(f"Parameter {key} has no value")
+                continue
+            try:
+                # The same rule for every file format: the declared type must
+                # accept the value, as int accepts 4 and "4"
+                converted = rules["type"](value)
+            except (TypeError, ValueError):
+                errors.append(
+                    "Parameter {} must be of type {}: {!r}".format(
+                        key, rules["type"].__name__, value
+                    )
+                )
+                continue
+            if not isinstance(value, rules["type"]):
+                self.builtin_params[key] = converted
+            # The check runs only on a value of the right type
+            if "valid" in rules and not rules["valid"](value):
+                errors.append(f"Parameter {key} has an invalid value: {value!r}")
 
-        # Print and bail if any errors
-        if len(errs) > 0:
-            err_msg = "Test parameter validation failed due to the following errors:\n"
-            err_msg += "\n".join(errs)
-            raise ValueError(err_msg)
-
-    def _print_user_parameters(self):
-        oh.log_info("OTHCTL Test Parameters - User")
-        oh.log_info("==========================")
-        for k, v in (self.user_parameters).items():
-            oh.log_info(f"{k}={v}")
-
-    def _print_builtin_parameters(self):
-        oh.log_info("OTHCTL Test Parameters - Builtin")
-        oh.log_info("=============================")
-        for k, v in (self.builtin_parameters).items():
-            oh.log_info(f"{k}={v}")
-
-    def _set_user_param(self, key, val):
-        self.__user_params[key] = val
-
-
-if __name__ == "__main__":
-    oh.print("This is the RgtTest class")
+        if errors:
+            raise ValueError(
+                "Test parameter validation failed:\n\t" + "\n\t".join(errors)
+            )

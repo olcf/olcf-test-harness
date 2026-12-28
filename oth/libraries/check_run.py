@@ -16,7 +16,7 @@ from oth.db import Event, EventName, EventState, Metrics, get_db_hub
 from oth.libraries import event_files
 from oth.libraries.apptest import AppTest
 from oth.libraries.output_hub import oh
-from oth.libraries.rgt_test import RgtTest
+from oth.libraries.rgt_test import TestDefinitionFile
 
 
 def form_proper_command_line(path_to_scripts: str, command_line: str) -> str:
@@ -73,12 +73,12 @@ def _to_number(value: str) -> Union[int, float, str]:
     return value
 
 
-def read_test_config(apptest) -> RgtTest:
+def read_test_config(apptest) -> TestDefinitionFile:
     """The parsed test input file (ini, or yaml when there is no ini)."""
     path = apptest.path_of_test_input_file_ini
     if not Path(path).is_file():
         path = apptest.path_of_test_input_file_yaml
-    test_config = RgtTest(path)
+    test_config = TestDefinitionFile(path)
     test_config.read_input_file()
     return test_config
 
@@ -156,10 +156,10 @@ def check_apptest(apptest) -> int:
     exit_value = 1
     try:
         test_config = read_test_config(apptest)
-        exit_value = _run_check_command(apptest, test_config.get_check_command())
+        exit_value = _run_check_command(apptest, test_config.check_command)
         oh.log_info(f"The check command return status is {exit_value}.")
 
-        report_command = test_config.get_report_command()
+        report_command = test_config.report_command
         if report_command:
             _run_report_command(apptest, report_command)
         else:

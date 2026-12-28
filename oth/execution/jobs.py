@@ -24,7 +24,7 @@ def submit_batch_script(
     the scheduler gave the job.
     """
     oh.log_info("Submitting a batch script.")
-    batch_script = context.test_config.get_batch_file()
+    batch_script = context.test_config.batch_file
     job = SchedulerJob(batch_script)
     # The scheduler runs its command in the current directory and with the
     # environment of this process
@@ -48,7 +48,7 @@ def run_local_script(context: RunContext) -> int:
     Returns the exit status of the script.
     """
     run_archive = Path(context.apptest.get_path_to_runarchive())
-    script = run_archive / context.test_config.get_batch_file()
+    script = run_archive / context.test_config.batch_file
     # Add +x permissions to the script
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
 

@@ -79,7 +79,7 @@ class Builder:
 
     def _run_build_command(self, build_dir: Path) -> int:
         config = self.context.test_config
-        command = config.get_build_command()
+        command = config.build_command
         oh.log_info(f"The build command: {command}")
         env = job_environment(config)
 

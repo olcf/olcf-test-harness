@@ -16,7 +16,7 @@ def job_environment(test_config) -> Dict[str, str]:
     """
     env = dict(os.environ)
     message = ""
-    for name, value in test_config.test_environment.items():
+    for name, value in test_config.environment.items():
         env[name.upper()] = value
         message += f"Set environment variable {name.upper()}={value}\n"
     oh.log_info(message)

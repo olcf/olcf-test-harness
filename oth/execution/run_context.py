@@ -11,7 +11,7 @@ from oth.libraries.job_commands import (
     resubmit_run_command,
     write_config_file,
 )
-from oth.libraries.rgt_test import RgtTest
+from oth.libraries.rgt_test import TestDefinitionFile
 
 
 class RunContext:
@@ -26,7 +26,7 @@ class RunContext:
     def __init__(
         self,
         apptest,
-        test_config: RgtTest,
+        test_config: TestDefinitionFile,
         job_prefix: str,
         use_jinja2: bool,
         reuse_first_build: bool = False,
@@ -50,14 +50,14 @@ class RunContext:
             input_file = Path(apptest.path_of_test_input_file_yaml)
             use_jinja2 = True
 
-        test_config = RgtTest(str(input_file))
+        test_config = TestDefinitionFile(input_file)
         test_config.read_input_file()
 
         run_id = apptest.get_harness_id()
         run_archive = apptest.get_path_to_runarchive()
         # The commands that run in the job load the settings saved here
         prefix = command_prefix(write_config_file(run_archive))
-        test_config.harness_parameters = {
+        test_config.harness_params = {
             "results_dir": run_archive,
             "working_dir": apptest.get_path_to_workspace_run(),
             "build_dir": apptest.get_path_to_workspace_build(),
@@ -69,13 +69,13 @@ class RunContext:
                 run_id, prefix, apptest.get_path_to_test(), run_archive
             ),
         }
-        test_config.print_test_parameters()
+        test_config.log_parameters()
         return cls(apptest, test_config, prefix, use_jinja2, reuse_first_build)
 
     @property
     def run_local(self) -> bool:
         """True when the test runs in serial outside of a scheduler."""
-        return bool(self.test_config.get_run_local())
+        return bool(self.test_config.run_local)
 
     def set_max_submissions(self, max_submissions: int) -> None:
         """Gives the batch script {{max_submissions}} and {{resubmit_run}}.
@@ -91,7 +91,7 @@ class RunContext:
             else None
         )
         # Not through the setter: resubmit_run is not a key of the input file
-        self.test_config.harness_parameters.update(
+        self.test_config.harness_params.update(
             {
                 "max_submissions": str(max_submissions),
                 "resubmit_run": resubmit_run_command(

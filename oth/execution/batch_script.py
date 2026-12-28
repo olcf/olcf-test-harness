@@ -41,7 +41,7 @@ def write_batch_script(
     Scripts directory of the test.
     """
     config = context.test_config
-    if str(config.get_use_batch_template()) == "0":
+    if str(config.use_batch_template) == "0":
         oh.log_info(
             "use_batch_template = 0 is set in test configuration file, skipping batch script generation."
         )
@@ -50,7 +50,7 @@ def write_batch_script(
     template = Path(context.apptest.get_path_to_scripts()) / template_name(
         context, scheduler
     )
-    script = Path(context.apptest.get_path_to_runarchive()) / config.get_batch_file()
+    script = Path(context.apptest.get_path_to_runarchive()) / config.batch_file
     oh.log_info(f"Making batch script {script} from template {template}.")
 
     suffix = template.suffix
@@ -60,7 +60,7 @@ def write_batch_script(
 
     try:
         text = template.read_text(encoding="utf-8")
-        replacements = config.get_test_replacements()
+        replacements = config.replacements
         if suffix == ".j2":
             rendered = _render_jinja2(text, replacements)
         else:
