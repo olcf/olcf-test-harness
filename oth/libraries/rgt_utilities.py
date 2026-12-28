@@ -1,30 +1,28 @@
 #! /usr/bin/env python3
+"""Utilities for the regression test harness."""
 
 import os
+from pathlib import Path
 
 from oth.db.schema import uuid7
 from oth.output_hub import oh
 
-#
-# The package provides utilities for the regression test harness.
-#
 
-
-########################################################################
-# Returns a unique harnesss id string.
-########################################################################
 def unique_harness_id():
-    # A UUID v7: it is the run id in the database, and it sorts by creation time
+    """Return a unique harness id string.
+
+    A UUID v7: it is the run id in the database, and it sorts by creation time.
+    """
     return str(uuid7())
 
 
-########################################################################
-# Attempt to create symlink, skip if not possible.
-########################################################################
 def try_symlink(target, link_name):
+    """Create a symlink at link_name pointing to target; skip if not possible."""
+    link = Path(link_name)
     try:
-        if not os.path.lexists(link_name):
-            os.symlink(target, link_name)
+        # is_symlink() covers broken links, which exists() does not.
+        if not (link.is_symlink() or link.exists()):
+            link.symlink_to(target)
     except Exception:
         # Not BaseException, so interrupts from the command line propagate.
         oh.log_warning(
@@ -32,21 +30,26 @@ def try_symlink(target, link_name):
         )
 
 
-########################################################################
-# Set environment variables that control harness behavior.
-########################################################################
 def set_harness_environment(env_vars, override=False):
-    for k in env_vars:
-        envk = oth_variable_name_modification(k)
-        v = env_vars[k]
-        if envk in os.environ and not override:
-            oh.log_info(envk + " is already set. Skipping.")
+    """Set environment variables that control harness behavior.
+
+    Parameters
+    ----------
+    env_vars : dict
+        Maps unmodified variable names to values.
+    override : bool
+        If True, replace variables that are already set.
+    """
+    for name, value in env_vars.items():
+        env_name = oth_variable_name_modification(name)
+        if env_name in os.environ and not override:
+            oh.log_info(f"{env_name} is already set. Skipping.")
         else:
-            os.environ[envk] = v
+            os.environ[env_name] = value
 
 
 def oth_variable_name_modification(variable_name):
-    """Transforms the variable name.
+    """Transform the variable name.
 
     Parameters
     ----------
@@ -55,8 +58,7 @@ def oth_variable_name_modification(variable_name):
 
     Returns
     -------
-    str:
+    str
         The transformed variable name.
     """
-    new_var_name = "OTHCTL_" + str.upper(variable_name)
-    return new_var_name
+    return "OTHCTL_" + variable_name.upper()
