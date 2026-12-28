@@ -5,7 +5,7 @@ __all__ = [
     "get_machine_name",
     "input_files",
     "layout_of_apps_directory",
+    "oth_utilities",
     "regression_test",
     "repositories",
-    "oth_utilities",
 ]
