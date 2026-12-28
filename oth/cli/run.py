@@ -23,17 +23,15 @@ def run(args: ap.Namespace) -> None:
         oh.print("No tests were found in the input file. Aborting!")
         sys.exit(0)
 
-    oth = Harness(
+    harness = Harness(
         input_file,
-        args.output,
         args.separate_build_stdio,
         args.reuse_first_build,
         args.reuse_build_from_id,
         max_resubmit=args.max_resubmit,
         shuffle=args.shuffle,
     )
-    oh.log_info(f"created an instance of the harness: {oth}")
 
     oh.log_info("running the harness tasks")
-    oth.run_me()
+    harness.run()
     oh.log_info("completed running the harness tasks")

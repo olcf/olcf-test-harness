@@ -96,22 +96,3 @@ class AppTest(AppTestLayout):
         oh.log_info("The test has been started sucessfully.")
         oh.log_info("End of starting test")
         return 0
-
-
-def start_application_test(
-    app_test,
-    separate_build_stdio=False,
-    reuse_first_build=False,
-    reuse_build_from_id=None,
-    max_resubmit=0,
-):
-    """Starts app_test. Returns True on success."""
-    oh.print(
-        f"Starting {app_test.get_name_of_application()}.{app_test.get_name_of_subtest()}."
-    )
-    return not app_test.start(
-        separate_build_stdio=separate_build_stdio,
-        reuse_first_build=reuse_first_build,
-        reuse_build_from_id=reuse_build_from_id,
-        max_resubmit=max_resubmit,
-    )

@@ -196,15 +196,6 @@ def main() -> None:
         "--shuffle", action="store_true", help="shuffle the test launch order"
     )
     run_parser.add_argument(
-        "-o",
-        "--output",
-        default="screen",
-        type=str,
-        choices=("screen", "logfile"),
-        required=False,
-        help="test output method",
-    )
-    run_parser.add_argument(
         "--max-resubmit",
         default=0,
         type=max_resubmit,
@@ -337,7 +328,7 @@ def main() -> None:
     # start harness; oh takes its settings from the config
     oh.configure_from_config(cfg)
     oh.configure(log_file=cfg.log_file or "main.log")
-    oh.log_info("starting harness")
+    oh.log_info("starting oth")
     oh.log_info(f"invoked with: '{' '.join(sys.argv[1:])}'")
 
     oh.log_debug(f"parsed command line options: {args}")
@@ -364,7 +355,7 @@ def main() -> None:
             "you must specify a valid subcommand - options: (avail, checkout, create, info, run, status, update)"
         )
 
-    oh.log_info("ending harness")
+    oh.log_info("ending oth")
 
 
 if __name__ == "__main__":
