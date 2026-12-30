@@ -21,6 +21,7 @@ from .schema import (
 )
 from .sqlite import SQLiteDatabase
 from .text_file import TextFileDatabase
+from .influxdb import InfluxDBDatabase
 
 T = TypeVar("T")
 
@@ -46,6 +47,8 @@ class DBHub:
             self._add_backend(TextFileDatabase)
         if cfg.db_sqlite_enable == "1":
             self._add_backend(SQLiteDatabase)
+        if cfg.db_influxdb_enable == "1":
+            self._add_backend(InfluxDBDatabase)
 
     def _add_backend(self, backend_type: Callable[[], DatabaseBackend]) -> None:
         try:
