@@ -18,8 +18,8 @@ class MySQLDatabase(DatabaseBackend):
     def log_run(self, run: Run) -> None:
         raise NotImplementedError("MySQLDatabase.log_run")
 
-    def log_event(self, event: Event) -> None:
+    def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
         raise NotImplementedError("MySQLDatabase.log_event")
 
-    def log_metrics(self, metrics: Metrics) -> None:
+    def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
         raise NotImplementedError("MySQLDatabase.log_metrics")
