@@ -60,7 +60,7 @@ def update(args: ap.Namespace) -> None:
                         details={"reason": "TIMEOUT"},
                     ),
                     application=run.application,
-                    test=run.test
+                    test=run.test,
                 )
                 failed += 1
                 oh.print(
@@ -101,7 +101,7 @@ def update(args: ap.Namespace) -> None:
                             time_utc=job_status.end_time,
                         ),
                         application=run.application,
-                        test=run.test
+                        test=run.test,
                     )
                 failed += 1
                 oh.print(
@@ -117,7 +117,7 @@ def update(args: ap.Namespace) -> None:
                         job_status.exit_code,
                     ),
                     application=run.application,
-                    test=run.test
+                    test=run.test,
                 )
             elif job_status.state is JobState.COMPLETED:
                 if (
@@ -132,7 +132,7 @@ def update(args: ap.Namespace) -> None:
                             time_utc=job_status.end_time,
                         ),
                         application=run.application,
-                        test=run.test
+                        test=run.test,
                     )
                 completed += 1
                 oh.print(
@@ -148,7 +148,7 @@ def update(args: ap.Namespace) -> None:
                         job_status.exit_code,
                     ),
                     application=run.application,
-                    test=run.test
+                    test=run.test,
                 )
             else:
                 continue
