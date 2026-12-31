@@ -55,10 +55,10 @@ class InfluxDBDatabase(DatabaseBackend):
 
         # URL must be set from URI, all other variables have defaults
         self.url = None
-        self.bucket = config.influxdb_bucket
-        self.org = config.influxdb_org
+        self.bucket = None
+        self.org = None
         # Default precision, will be overridden if URI provides one
-        self.precision = config.influxdb_precision
+        self.precision = 'us'
         self.dryrun = config.influxdb_dry_run
         self.disable = config.influxdb_disable
 
@@ -67,6 +67,7 @@ class InfluxDBDatabase(DatabaseBackend):
     def log_run(self, run: Run) -> None:
         """Posts an Run to InfluxDB."""
         oh.log_debug(f"Logging Run for test id: {run.run_id} to InfluxDB.")
+        config = get_config()
 
         payload = 'runs'
         payload += f',machine={config.machine_name}'
@@ -75,13 +76,13 @@ class InfluxDBDatabase(DatabaseBackend):
         payload += f',test={run.test}'
         payload += ' '
         payload += f'run_id="{run.run_id}"'
-        payload += f'path_to_test="{run.path_to_test}"'
-        payload += f'path_to_run="{run.path_to_run}"'
-        payload += f'path_to_build="{run.path_to_build}"'
-        payload += f'launch_user="{run.launch_user}"'
-        payload += f'launch_host="{run.launch_host}"'
-        payload += f'scheduler="{run.scheduler}"'
-        payload += f'scheduler_account="{run.scheduler_account}"'
+        payload += f',path_to_test="{run.path_to_test}"'
+        payload += f',path_to_run="{run.path_to_run}"'
+        payload += f',path_to_build="{run.path_to_build}"'
+        payload += f',launch_user="{run.launch_user}"'
+        payload += f',launch_host="{run.launch_host}"'
+        payload += f',scheduler="{run.scheduler}"'
+        payload += f',scheduler_account="{run.scheduler_account}"'
 
         if isinstance(run.time_utc, str):
             payload += f" {str(self._event_time_to_timestamp(run.time_utc))}"
@@ -97,6 +98,7 @@ class InfluxDBDatabase(DatabaseBackend):
     def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
         """Posts an event to InfluxDB."""
         oh.log_debug(f"Logging event {event.name} for test id: {event.run_id} to InfluxDB.")
+        config = get_config()
 
         # Initialize the tags for InfluxDB record
         payload = 'events'
@@ -124,6 +126,7 @@ class InfluxDBDatabase(DatabaseBackend):
     def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
         """Posts metrics to InfluxDB."""
         oh.log_debug(f"Posting metrics from test id: {metrics.run_id} to InfluxDB")
+        config = get_config()
 
         # Initialize the tags for record string
         payload = 'metrics'
@@ -132,11 +135,11 @@ class InfluxDBDatabase(DatabaseBackend):
         payload += f',application={application}'
         payload += f',test={test}'
         payload += ' '
-        payload += f'run_id="{event.run_id}",'
+        payload += f'run_id="{metrics.run_id}",'
 
         metrics_entries = []
         for k, v in metrics.metrics.items():
-            if self._is_numeric(v):
+            if self._is_numeric(str(v)):
                 metrics_entries.append(f'{k}={v}')
             else:
                 metrics_entries.append(f'{k}="{v.replace(" ", "_")}"')
@@ -156,6 +159,7 @@ class InfluxDBDatabase(DatabaseBackend):
     def log_completion(self, completion: Completion, application: Optional[str] = None, test: Optional[str] = None) -> None:
         """Posts Completion record to InfluxDB."""
         oh.log_debug(f"Posting completion for test id: {completion.run_id} to InfluxDB")
+        config = get_config()
 
         # Initialize the tags for record string
         payload = 'completions'
@@ -297,7 +301,7 @@ class InfluxDBDatabase(DatabaseBackend):
         if not 'buckets' in resp:
             raise ValueError(f"no buckets found in the InfluxDB instance")
 
-        if not self.bucket in resp['buckets']:
+        if not any(self.bucket == r['name'] for r in resp['buckets']):
             raise ValueError(f"Could not find bucket {self.bucket}.")
 
     def _send_message(self, full_url : str, message : str, headers : dict):
@@ -306,7 +310,7 @@ class InfluxDBDatabase(DatabaseBackend):
         """
 
         if self.dryrun:
-            oh.log_info(f'InfluxDB dry-run is set. Message: {message}')
+            oh.log_error(f'InfluxDB dry-run is set. Message: {message}')
             return
 
         oh.log_debug(f"Sending message to InfluxDB: {message}")

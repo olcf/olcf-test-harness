@@ -211,9 +211,6 @@ class OthctlRuntimeConfig:
         # InfluxDB variables
         self.influxdb_uri = get("OTHCTL_INFLUXDB_URI")
         self.influxdb_token = get("OTHCTL_INFLUXDB_TOKEN")
-        self.influxdb_bucket = get("OTHCTL_INFLUXDB_BUCKET")
-        self.influxdb_org = get("OTHCTL_INFLUXDB_ORG")
-        self.influxdb_precision = get("OTHCTL_INFLUXDB_PRECISION", default="us")
         self.influxdb_dry_run = get(
             "OTHCTL_INFLUXDB_DRY_RUN", default="0", regex=r"^[0-1]$"
         )

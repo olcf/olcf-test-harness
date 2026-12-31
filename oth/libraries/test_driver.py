@@ -39,8 +39,8 @@ def run_actions(
     ra_dir = apptest.get_path_to_runarchive()
     db = get_db_hub()
 
-    def log_event(event):
-        db.log_event(event)
+    def log_event(event, application, test):
+        db.log_event(event, application=application, test=test)
         event_files.write_event_file(event, ra_dir)
 
     context = RunContext.create(apptest, reuse_first_build)
@@ -86,7 +86,11 @@ def run_actions(
     if actions["build"]:
         # Build the executable for this test
         scripts_dir = os.getcwd()
-        log_event(Event(run_id, EventName.BUILD, EventState.STARTED))
+        log_event(
+            Event(run_id, EventName.BUILD, EventState.STARTED),
+            apptest.get_name_of_application(),
+            apptest.get_name_of_subtest()
+        )
         try:
             build_exit_value = Builder(context, separate_build_stdio).build()
         except KeyboardInterrupt:
@@ -106,7 +110,9 @@ def run_actions(
                 run_id,
                 EventName.BUILD,
                 EventState.SUCCESSFUL if build_exit_value == 0 else EventState.FAILED,
-            )
+            ),
+            apptest.get_name_of_application(),
+            apptest.get_name_of_subtest()
         )
     # -----------------------------------------------------
     # In this section we submit the job.                 -
@@ -134,13 +140,21 @@ def run_actions(
         if make_batch_script_status:
             # Submit the batch script
             oh.log_info(f"Submitting, resubmissions allowed: {max_resubmit}.")
-            log_event(Event(run_id, EventName.SUBMIT, EventState.STARTED))
+            log_event(
+                Event(run_id, EventName.SUBMIT, EventState.STARTED),
+                apptest.get_name_of_application(),
+                apptest.get_name_of_subtest()
+            )
             try:
                 submit_exit_value, submitted_id = submit_batch_script(
                     context, scheduler
                 )
             except BaseException:
-                log_event(Event(run_id, EventName.SUBMIT, EventState.FAILED))
+                log_event(
+                    Event(run_id, EventName.SUBMIT, EventState.FAILED),
+                    apptest.get_name_of_application(),
+                    apptest.get_name_of_subtest()
+                )
                 raise
 
             if submit_exit_value == 0:
@@ -160,7 +174,9 @@ def run_actions(
                         if submit_exit_value == 0
                         else EventState.FAILED,
                         details={"job_id": job_id} if submit_exit_value == 0 else None,
-                    )
+                    ),
+                    apptest.get_name_of_application(),
+                    apptest.get_name_of_subtest()
                 )
             except ValueError as e:
                 oh.log_error(f"The submission is not logged to the database: {e}")
@@ -172,7 +188,11 @@ def run_actions(
 
         if make_batch_script_status:
             # run the batch script locally
-            log_event(Event(run_id, EventName.EXECUTE, EventState.STARTED))
+            log_event(
+                Event(run_id, EventName.EXECUTE, EventState.STARTED),
+                apptest.get_name_of_application(),
+                apptest.get_name_of_subtest()
+            )
             kill_file = apptest.get_path_to_kill_file()
             if not Path(kill_file).exists():
                 with open(kill_file, "w") as kf:
@@ -182,14 +202,20 @@ def run_actions(
             try:
                 run_exit_value = run_local_script(context)
             except BaseException:
-                log_event(Event(run_id, EventName.EXECUTE, EventState.FAILED))
+                log_event(
+                    Event(run_id, EventName.EXECUTE, EventState.FAILED),
+                    apptest.get_name_of_application(),
+                    apptest.get_name_of_subtest()
+                )
                 raise
             log_event(
                 Event(
                     run_id,
                     EventName.EXECUTE,
                     EventState.SUCCESSFUL if run_exit_value == 0 else EventState.FAILED,
-                )
+                ),
+                apptest.get_name_of_application(),
+                apptest.get_name_of_subtest()
             )
 
     # -----------------------------------------------------
