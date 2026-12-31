@@ -54,8 +54,8 @@ class DBHub:
         cfg = get_config()
         try:
             if issubclass(backend_type, InfluxDBDatabase):
-                uris = cfg.influxdb_uri.split(';')
-                tokens = cfg.influxdb_token.split(';')
+                uris = cfg.influxdb_uri.split(";")
+                tokens = cfg.influxdb_token.split(";")
                 if not len(tokens) == len(uris):
                     raise ValueError(
                         "The number of InfluxDB URIs and Tokens must be equal."
@@ -63,9 +63,7 @@ class DBHub:
 
                 for server_idx in range(len(uris)):
                     self.db_backends.append(
-                        backend_type(
-                            uris[server_idx], tokens[server_idx]
-                        )
+                        backend_type(uris[server_idx], tokens[server_idx])
                     )
             else:
                 # Use a generic no-arg initialization
@@ -95,8 +93,15 @@ class DBHub:
     def log_run(self, run: Run) -> None:
         self._log_all("runs", lambda b: b.log_run(run))
 
-    def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
-        self._log_all("events", lambda b: b.log_event(event, application=application, test=test))
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
+        self._log_all(
+            "events", lambda b: b.log_event(event, application=application, test=test)
+        )
 
         final_state = final_state_of_run(event)
         if final_state is None:
@@ -111,11 +116,27 @@ class DBHub:
             return
         self.log_completion(completion, application=application, test=test)
 
-    def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
-        self._log_all("metrics", lambda b: b.log_metrics(metrics, application=application, test=test))
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
+        self._log_all(
+            "metrics",
+            lambda b: b.log_metrics(metrics, application=application, test=test),
+        )
 
-    def log_completion(self, completion: Completion, application: Optional[str] = None, test: Optional[str] = None) -> None:
-        self._log_all("completions", lambda b: b.log_completion(completion, application=application, test=test))
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
+        self._log_all(
+            "completions",
+            lambda b: b.log_completion(completion, application=application, test=test),
+        )
 
     def _get_first(self, what: str, read: Callable[[DatabaseBackend], Optional[T]]):
         """The first result from a readable backend that has one, or None."""

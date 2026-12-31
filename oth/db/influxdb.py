@@ -12,10 +12,10 @@ from oth.output_hub import oh
 from .schema import (
     Completion,
     DatabaseBackend,
+    DatabaseWriteRejectedError,
     Event,
     Metrics,
     Run,
-    DatabaseWriteRejectedError,
 )
 
 
@@ -30,7 +30,7 @@ class InfluxDBDatabase(DatabaseBackend):
 
     IS_READABLE: bool = False
 
-    def __init__(self, uri : str, token : str):
+    def __init__(self, uri: str, token: str):
         """This class must be initialized for one URI and one token.
         It is optional for that URI to URL-encode additional fields
         such as bucket, org, and precision.
@@ -45,7 +45,7 @@ class InfluxDBDatabase(DatabaseBackend):
         self.bucket = None
         self.org = None
         # Default precision, will be overridden if URI provides one
-        self.precision = 'us'
+        self.precision = "us"
         self.dryrun = config.influxdb_dry_run
         self.disable = config.influxdb_disable
 
@@ -56,12 +56,12 @@ class InfluxDBDatabase(DatabaseBackend):
         oh.log_debug(f"Logging Run for test id: {run.run_id} to InfluxDB.")
         config = get_config()
 
-        payload = 'runs'
-        payload += f',machine={config.machine_name}'
-        payload += f',runtag={run.run_tag}'
-        payload += f',application={run.application}'
-        payload += f',test={run.test}'
-        payload += ' '
+        payload = "runs"
+        payload += f",machine={config.machine_name}"
+        payload += f",runtag={run.run_tag}"
+        payload += f",application={run.application}"
+        payload += f",test={run.test}"
+        payload += " "
         payload += f'run_id="{run.run_id}"'
         payload += f',path_to_test="{run.path_to_test}"'
         payload += f',path_to_run="{run.path_to_run}"'
@@ -78,22 +78,33 @@ class InfluxDBDatabase(DatabaseBackend):
         else:
             raise ValueError("Run time_utc is not a recognized data type.")
 
-        headers = {'Authorization': f'Token {self.token}', 'Content-Type': "text/plain; charset=utf-8", 'Accept': "application/json"}
+        headers = {
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Accept": "application/json",
+        }
 
         self._send_message(self._get_write_url(), payload, headers)
 
-    def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         """Posts an event to InfluxDB."""
-        oh.log_debug(f"Logging event {event.name} for test id: {event.run_id} to InfluxDB.")
+        oh.log_debug(
+            f"Logging event {event.name} for test id: {event.run_id} to InfluxDB."
+        )
         config = get_config()
 
         # Initialize the tags for InfluxDB record
-        payload = 'events'
-        payload += f',machine={config.machine_name}'
-        payload += f',runtag={config.system_log_tag}'
-        payload += f',application={application}'
-        payload += f',test={test}'
-        payload += ' '
+        payload = "events"
+        payload += f",machine={config.machine_name}"
+        payload += f",runtag={config.system_log_tag}"
+        payload += f",application={application}"
+        payload += f",test={test}"
+        payload += " "
         payload += f'run_id="{event.run_id}"'
         payload += f',name="{event.name}"'
         payload += f',state="{event.state}"'
@@ -106,31 +117,40 @@ class InfluxDBDatabase(DatabaseBackend):
         else:
             raise ValueError("Event time_utc is not a recognized data type.")
 
-        headers = {'Authorization': f'Token {self.token}', 'Content-Type': "text/plain; charset=utf-8", 'Accept': "application/json"}
+        headers = {
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Accept": "application/json",
+        }
 
         self._send_message(self._get_write_url(), payload, headers)
 
-    def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         """Posts metrics to InfluxDB."""
         oh.log_debug(f"Posting metrics from test id: {metrics.run_id} to InfluxDB")
         config = get_config()
 
         # Initialize the tags for record string
-        payload = 'metrics'
-        payload += f',machine={config.machine_name}'
-        payload += f',runtag={config.system_log_tag}'
-        payload += f',application={application}'
-        payload += f',test={test}'
-        payload += ' '
+        payload = "metrics"
+        payload += f",machine={config.machine_name}"
+        payload += f",runtag={config.system_log_tag}"
+        payload += f",application={application}"
+        payload += f",test={test}"
+        payload += " "
         payload += f'run_id="{metrics.run_id}",'
 
         metrics_entries = []
         for k, v in metrics.metrics.items():
             if self._is_numeric(str(v)):
-                metrics_entries.append(f'{k}={v}')
+                metrics_entries.append(f"{k}={v}")
             else:
                 metrics_entries.append(f'{k}="{v.replace(" ", "_")}"')
-        payload += ','.join(metrics_entries)
+        payload += ",".join(metrics_entries)
 
         if isinstance(metrics.time_utc, str):
             payload += f" {self._event_time_to_timestamp(metrics.time_utc)!s}"
@@ -139,22 +159,31 @@ class InfluxDBDatabase(DatabaseBackend):
         else:
             raise ValueError("Metric time_utc is not a recognized data type.")
 
-        headers = {'Authorization': f'Token {self.token}', 'Content-Type': "text/plain; charset=utf-8", 'Accept': "application/json"}
+        headers = {
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Accept": "application/json",
+        }
 
         self._send_message(self._get_write_url(), payload, headers)
 
-    def log_completion(self, completion: Completion, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         """Posts Completion record to InfluxDB."""
         oh.log_debug(f"Posting completion for test id: {completion.run_id} to InfluxDB")
         config = get_config()
 
         # Initialize the tags for record string
-        payload = 'completions'
-        payload += f',machine={config.machine_name}'
-        payload += f',runtag={config.system_log_tag}'
-        payload += f',application={application}'
-        payload += f',test={test}'
-        payload += ' '
+        payload = "completions"
+        payload += f",machine={config.machine_name}"
+        payload += f",runtag={config.system_log_tag}"
+        payload += f",application={application}"
+        payload += f",test={test}"
+        payload += " "
         payload += f'run_id="{completion.run_id}"'
         payload += f',final_state="{completion.final_state}"'
         payload += f',job_id="{completion.job_id!s}"'
@@ -167,11 +196,15 @@ class InfluxDBDatabase(DatabaseBackend):
         else:
             raise ValueError("Completion time_utc is not a recognized data type.")
 
-        headers = {'Authorization': f'Token {self.token}', 'Content-Type': "text/plain; charset=utf-8", 'Accept': "application/json"}
+        headers = {
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Accept": "application/json",
+        }
 
         self._send_message(self._get_write_url(), payload, headers)
 
-    def log_external_metrics(self, table : str, tags : dict, values : dict, log_time : str):
+    def log_external_metrics(self, table: str, tags: dict, values: dict, log_time: str):
         """Posts external metrics to InfluxDB."""
         oh.log_debug("Posting external metrics to InfluxDB")
 
@@ -179,12 +212,16 @@ class InfluxDBDatabase(DatabaseBackend):
         payload = table
 
         for tag_name in tags:
-            payload += f',{tag_name}={tags[tag_name]}'
+            payload += f",{tag_name}={tags[tag_name]}"
 
-        payload += ' '
-        payload += ','.join([f"{k}={v}" for k, v in values.items()])
+        payload += " "
+        payload += ",".join([f"{k}={v}" for k, v in values.items()])
         payload += f" {self._event_time_to_timestamp(log_time)!s}"
-        headers = {'Authorization': f'Token {self.token}', 'Content-Type': "text/plain; charset=utf-8", 'Accept': "application/json"}
+        headers = {
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Accept": "application/json",
+        }
 
         self._send_message(self._get_write_url(), payload, headers)
 
@@ -198,16 +235,18 @@ class InfluxDBDatabase(DatabaseBackend):
             a list of dictionary objects
         """
         headers = {
-            'Authorization': f'Token {self.token}',
-            'Content-Type': "application/vnd.flux",
-            'Accept': "application/json"
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "application/vnd.flux",
+            "Accept": "application/json",
         }
 
-        oh.log_debug(f'Sending query: {query} to: {self.url}/api/v2/query')
-        r = requests.post(f'{self.url}/api/v2/query?org={self.org}', data=query, headers=headers)
+        oh.log_debug(f"Sending query: {query} to: {self.url}/api/v2/query")
+        r = requests.post(
+            f"{self.url}/api/v2/query?org={self.org}", data=query, headers=headers
+        )
         r.raise_for_status()
-        rdc = r.content.decode('utf-8')
-        resp = list(csv.reader(rdc.splitlines(), delimiter=','))
+        rdc = r.content.decode("utf-8")
+        resp = list(csv.reader(rdc.splitlines(), delimiter=","))
         # each entry in series is a record
         col_names = resp[0]
         # Transforming into list of dictionaries
@@ -218,7 +257,9 @@ class InfluxDBDatabase(DatabaseBackend):
                 # Empty row, usually just a spacing formality
                 continue
             if len(resp[entry_index]) < len(col_names):
-                oh.log_error(f"Not enough columns in row. Skipping row: {resp[entry_index]}.")
+                oh.log_error(
+                    f"Not enough columns in row. Skipping row: {resp[entry_index]}."
+                )
                 continue
             # First column is useless
             for c_index in range(1, len(col_names)):
@@ -230,7 +271,7 @@ class InfluxDBDatabase(DatabaseBackend):
 
     def _get_write_url(self):
         """Construct the URL for the Write API endpoint"""
-        return f'{self.url}/api/v2/write?org={self.org}&bucket={self.bucket}&precision={self.precision}'
+        return f"{self.url}/api/v2/write?org={self.org}&bucket={self.bucket}&precision={self.precision}"
 
     def _validate(self):
         """Parses the provided URI, looking for bucket, org,
@@ -242,29 +283,29 @@ class InfluxDBDatabase(DatabaseBackend):
         # Check for a specified protocol (http, https)
         if len(parsed.scheme) == 0:
             raise ValueError(
-                'The InfluxDB URI must specify protocol (http, https, etc).'
+                "The InfluxDB URI must specify protocol (http, https, etc)."
             )
 
         # Get the raw URL for the InfluxDB server
-        self.url = f'{parsed.scheme}://{parsed.netloc}'
+        self.url = f"{parsed.scheme}://{parsed.netloc}"
 
         # URL-encoded args override global defaults
-        for arg in parsed.query.split('&'):
-            arg_split = arg.split('=')
-            if arg_split[0] == 'bucket':
+        for arg in parsed.query.split("&"):
+            arg_split = arg.split("=")
+            if arg_split[0] == "bucket":
                 self.bucket = arg_split[1]
-            elif arg_split[0] == 'org':
+            elif arg_split[0] == "org":
                 self.org = arg_split[1]
-            elif arg_split[0] == 'precision':
+            elif arg_split[0] == "precision":
                 self.precision = arg_split[1]
             else:
-                raise ValueError(
-                    f'Unrecognized URL-encoded keyword: {arg_split[0]}'
-                )
+                raise ValueError(f"Unrecognized URL-encoded keyword: {arg_split[0]}")
 
         if (not self.bucket) or (not self.org):
-            message = f'The bucket and org for InfluxDB server at {self.url} were not set.'
-            message += f' The InfluxDB URI was {self.uri}.'
+            message = (
+                f"The bucket and org for InfluxDB server at {self.url} were not set."
+            )
+            message += f" The InfluxDB URI was {self.uri}."
             raise ValueError(message)
 
         # Finally, call is_alive to see if the DB is responding
@@ -275,60 +316,74 @@ class InfluxDBDatabase(DatabaseBackend):
         Query the /api/v2/buckets endpoint of the InfluxDB server to check for the specified bucket.
         """
         headers = {
-            'Authorization': f'Token {self.token}',
-            'Content-Type': "application/json",
-            'Accept': "application/json"
+            "Authorization": f"Token {self.token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
         }
 
-        oh.log_debug(f'Using the following endpoint for InfluxDB health check and bucket verification: {self.url}/api/v2/buckets')
-        r = requests.get(f'{self.url}/api/v2/buckets', headers=headers)
+        oh.log_debug(
+            f"Using the following endpoint for InfluxDB health check and bucket verification: {self.url}/api/v2/buckets"
+        )
+        r = requests.get(f"{self.url}/api/v2/buckets", headers=headers)
         r.raise_for_status()
         resp = r.json()
 
-        if 'buckets' not in resp:
+        if "buckets" not in resp:
             raise ValueError("no buckets found in the InfluxDB instance")
 
-        if not any(self.bucket == r['name'] for r in resp['buckets']):
+        if not any(self.bucket == r["name"] for r in resp["buckets"]):
             raise ValueError(f"Could not find bucket {self.bucket}.")
 
-    def _send_message(self, full_url : str, message : str, headers : dict):
+    def _send_message(self, full_url: str, message: str, headers: dict):
         """
         Sends the message to InfluxDB with the associated headers
         """
 
         if self.dryrun:
-            oh.log_error(f'InfluxDB dry-run is set. Message: {message}')
+            oh.log_error(f"InfluxDB dry-run is set. Message: {message}")
             return
 
         oh.log_debug(f"Sending message to InfluxDB: {message}")
-        r = requests.post(full_url, data=message.encode('utf-8'), headers=headers)
+        r = requests.post(full_url, data=message.encode("utf-8"), headers=headers)
 
         if r.status_code == 200 or r.status_code == 204:
-            oh.log_debug(f"Logged to InfluxDB successfully ({r.status_code}, {r.reason}): {message}")
+            oh.log_debug(
+                f"Logged to InfluxDB successfully ({r.status_code}, {r.reason}): {message}"
+            )
         else:
             raise DatabaseWriteRejectedError(
                 f"Failed to post to InfluxDB. Message: {message}, Response: {r.status_code} - {r.reason}"
             )
 
-    def _datetime_to_timestamp(self, event_time : datetime):
+    def _datetime_to_timestamp(self, event_time: datetime):
         return self._event_time_to_timestamp(
             event_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         )
 
-    def _event_time_to_timestamp(self, event_time : str):
-        """ Converts a time string to Unix timestamp in UTC """
+    def _event_time_to_timestamp(self, event_time: str):
+        """Converts a time string to Unix timestamp in UTC"""
 
         # Check for different time formats
-        if re.search(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$", event_time):
+        if re.search(
+            r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$",
+            event_time,
+        ):
             # YYYY-MM-DDTHH:MM:SS.UUUUUUZ
             log_time = datetime.strptime(event_time, "%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: DTZ007
-        elif re.search(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}$", event_time):
+        elif re.search(
+            r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}$",
+            event_time,
+        ):
             # YYYY-MM-DDTHH:MM:SS.UUUUUU -- this is the default harness output
             log_time = datetime.strptime(event_time, "%Y-%m-%dT%H:%M:%S.%f")  # noqa: DTZ007
-        elif re.search(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", event_time):
+        elif re.search(
+            r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", event_time
+        ):
             # YYYY-MM-DDTHH:MM:SSZ
             log_time = datetime.strptime(event_time, "%Y-%m-%dT%H:%M:%SZ")  # noqa: DTZ007
-        elif re.search(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$", event_time):
+        elif re.search(
+            r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$", event_time
+        ):
             # YYYY-MM-DDTHH:MM:SS
             log_time = datetime.strptime(event_time, "%Y-%m-%dT%H:%M:%S")  # noqa: DTZ007
         else:
@@ -343,7 +398,7 @@ class InfluxDBDatabase(DatabaseBackend):
         else:
             raise ValueError(f"Unknown InfluxDB precision: {self.precision}")
 
-    def _is_numeric(self, s : str):
+    def _is_numeric(self, s: str):
         """Checks if a string is a recognized numeric format"""
-        number_regex = re.compile(r'^[-]?([0-9]*\.)?[0-9]+([eE]{1}[+-]?[0-9]+)?$')
+        number_regex = re.compile(r"^[-]?([0-9]*\.)?[0-9]+([eE]{1}[+-]?[0-9]+)?$")
         return bool(number_regex.match(s))

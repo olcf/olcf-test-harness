@@ -138,7 +138,7 @@ def _log_metrics(apptest) -> None:
         get_db_hub().log_metrics(
             Metrics(run_id, metrics),
             application=apptest.get_name_of_application(),
-            test=apptest.get_name_of_subtest()
+            test=apptest.get_name_of_subtest(),
         )
     except (TypeError, ValueError) as e:
         oh.log_error(f"The metrics are not logged to the database: {e}")
@@ -158,7 +158,7 @@ def check_apptest(apptest) -> int:
     log_event(
         Event(run_id, EventName.CHECK, EventState.STARTED),
         apptest.get_name_of_application(),
-        apptest.get_name_of_subtest()
+        apptest.get_name_of_subtest(),
     )
 
     exit_value = 1
@@ -186,7 +186,7 @@ def check_apptest(apptest) -> int:
             details={"exit_code": exit_value},
         ),
         apptest.get_name_of_application(),
-        apptest.get_name_of_subtest()
+        apptest.get_name_of_subtest(),
     )
     return exit_value
 

@@ -89,7 +89,7 @@ def run_actions(
         log_event(
             Event(run_id, EventName.BUILD, EventState.STARTED),
             apptest.get_name_of_application(),
-            apptest.get_name_of_subtest()
+            apptest.get_name_of_subtest(),
         )
         try:
             build_exit_value = Builder(context, separate_build_stdio).build()
@@ -112,7 +112,7 @@ def run_actions(
                 EventState.SUCCESSFUL if build_exit_value == 0 else EventState.FAILED,
             ),
             apptest.get_name_of_application(),
-            apptest.get_name_of_subtest()
+            apptest.get_name_of_subtest(),
         )
     # -----------------------------------------------------
     # In this section we submit the job.                 -
@@ -143,7 +143,7 @@ def run_actions(
             log_event(
                 Event(run_id, EventName.SUBMIT, EventState.STARTED),
                 apptest.get_name_of_application(),
-                apptest.get_name_of_subtest()
+                apptest.get_name_of_subtest(),
             )
             try:
                 submit_exit_value, submitted_id = submit_batch_script(
@@ -153,7 +153,7 @@ def run_actions(
                 log_event(
                     Event(run_id, EventName.SUBMIT, EventState.FAILED),
                     apptest.get_name_of_application(),
-                    apptest.get_name_of_subtest()
+                    apptest.get_name_of_subtest(),
                 )
                 raise
 
@@ -176,7 +176,7 @@ def run_actions(
                         details={"job_id": job_id} if submit_exit_value == 0 else None,
                     ),
                     apptest.get_name_of_application(),
-                    apptest.get_name_of_subtest()
+                    apptest.get_name_of_subtest(),
                 )
             except ValueError as e:
                 oh.log_error(f"The submission is not logged to the database: {e}")
@@ -191,7 +191,7 @@ def run_actions(
             log_event(
                 Event(run_id, EventName.EXECUTE, EventState.STARTED),
                 apptest.get_name_of_application(),
-                apptest.get_name_of_subtest()
+                apptest.get_name_of_subtest(),
             )
             kill_file = apptest.get_path_to_kill_file()
             if not Path(kill_file).exists():
@@ -205,7 +205,7 @@ def run_actions(
                 log_event(
                     Event(run_id, EventName.EXECUTE, EventState.FAILED),
                     apptest.get_name_of_application(),
-                    apptest.get_name_of_subtest()
+                    apptest.get_name_of_subtest(),
                 )
                 raise
             log_event(
@@ -215,7 +215,7 @@ def run_actions(
                     EventState.SUCCESSFUL if run_exit_value == 0 else EventState.FAILED,
                 ),
                 apptest.get_name_of_application(),
-                apptest.get_name_of_subtest()
+                apptest.get_name_of_subtest(),
             )
 
     # -----------------------------------------------------

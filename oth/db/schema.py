@@ -369,15 +369,30 @@ class DatabaseBackend(ABC):
         pass
 
     @abstractmethod
-    def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         pass
 
     @abstractmethod
-    def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         pass
 
     @abstractmethod
-    def log_completion(self, completion: Completion, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         pass
 
     def get_run(self, run_id: Union[UUID, str]) -> Optional[Run]:

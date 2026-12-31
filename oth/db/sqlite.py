@@ -392,7 +392,12 @@ FROM completions;
             )
         oh.log_debug(f"SQLite database at {self.path} stored run {run.run_id}")
 
-    def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         with self._transaction() as conn:
             self._insert(
                 conn,
@@ -407,7 +412,12 @@ FROM completions;
             f"{event.state.value} for run {event.run_id}"
         )
 
-    def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         with self._transaction() as conn:
             self._insert(
                 conn,
@@ -421,7 +431,12 @@ FROM completions;
             f"SQLite database at {self.path} stored metrics for run {metrics.run_id}"
         )
 
-    def log_completion(self, completion: Completion, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         with self._transaction() as conn:
             self._insert(
                 conn,

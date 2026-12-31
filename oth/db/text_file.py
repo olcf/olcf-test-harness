@@ -272,7 +272,12 @@ class TextFileDatabase(DatabaseBackend):
             "runs",
         )
 
-    def log_event(self, event: Event, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         record: dict = event.as_dict()
         run_path: Path = self._require_run(record["run_id"])
 
@@ -286,7 +291,12 @@ class TextFileDatabase(DatabaseBackend):
             "events",
         )
 
-    def log_metrics(self, metrics: Metrics, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         record: dict = metrics.as_dict()
         run_path: Path = self._require_run(str(record.get("run_id")))
 
@@ -297,7 +307,12 @@ class TextFileDatabase(DatabaseBackend):
             "metrics",
         )
 
-    def log_completion(self, completion: Completion, application: Optional[str] = None, test: Optional[str] = None) -> None:
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         record: dict = completion.as_dict()
         run_path: Path = self._require_run(record["run_id"])
 
