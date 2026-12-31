@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Optional
 
 import pytest
 
@@ -35,13 +36,28 @@ class FailingBackend(DatabaseBackend):
     def log_run(self, run: Run) -> None:
         raise self.error
 
-    def log_event(self, event: Event) -> None:
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         raise self.error
 
-    def log_metrics(self, metrics: Metrics) -> None:
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         raise self.error
 
-    def log_completion(self, completion: Completion) -> None:
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         raise self.error
 
 
