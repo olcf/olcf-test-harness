@@ -920,7 +920,7 @@ These settings do not guarantee exactly-once end-to-end processing. A consumer m
 InfluxDB
 --------
 
-InfluxDB is a columnar time-series database. The existing major versions of InfluxDB (1, 2, and 3) are vastly different, and the OTH only supports version 2. The InfluxDB implementation is still currently write-only.
+InfluxDB is a columnar time-series database. The existing major versions of InfluxDB (1, 2, and 3) are vastly different, and the OTH only supports version 2. The InfluxDB implementation is still currently write-only. Most of InfluxDB's configuration (e.g., bucket, org, and precision) is done through URL encoding, e.g., ``OTHCTL_INFLUXDB_URI=https://myinfluxdb.com:1234/api/v2/write?org=myorg&bucket=mybucket"``.
 
 Database records consist of "tags", "fields", and "timestamp". Writing data with the same set of tags and timestamp will overwrite previously-written data. The current tags for runs, events, metrics, and completion records are ``machine``, ``runtag``, ``application``, and ``test``, and the timestamp is written in microseconds.
 
