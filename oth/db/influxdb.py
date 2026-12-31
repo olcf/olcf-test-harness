@@ -315,6 +315,10 @@ class InfluxDBDatabase(DatabaseBackend):
         """
         Query the /api/v2/buckets endpoint of the InfluxDB server to check for the specified bucket.
         """
+        if self.dryrun:
+            oh.log_error("InfluxDB dry-run set, skipping endpoint verification.")
+            return
+
         headers = {
             "Authorization": f"Token {self.token}",
             "Content-Type": "application/json",
