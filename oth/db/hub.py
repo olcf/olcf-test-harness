@@ -8,6 +8,7 @@ from oth.config import get_config
 from oth.output_hub import oh
 
 from .helpers import completion_of, final_state_of_run
+from .influxdb import InfluxDBDatabase
 from .schema import (
     Completion,
     DatabaseBackend,
@@ -21,7 +22,6 @@ from .schema import (
 )
 from .sqlite import SQLiteDatabase
 from .text_file import TextFileDatabase
-from .influxdb import InfluxDBDatabase
 
 T = TypeVar("T")
 

@@ -456,7 +456,7 @@ class DatabaseCorruptedRecordError(DatabaseError):
         self.reason: str = reason
 
 
-class DatabaseWriteRejected(DatabaseError):
+class DatabaseWriteRejectedError(DatabaseError):
     def __init__(self, reason: str):
         super().__init__(f"Database write rejected: {reason}")
         self.reason: str = reason

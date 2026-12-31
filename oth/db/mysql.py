@@ -1,3 +1,5 @@
+from typing import Optional
+
 from .schema import DatabaseBackend, Event, Metrics, Run
 
 
