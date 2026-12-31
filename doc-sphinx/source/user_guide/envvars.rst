@@ -157,14 +157,14 @@ See :ref:`section_monitoring` for what these databases hold.
 Remote Database Settings
 ========================
 
-The following variables are read by the configuration for remote databases. Writing to Kafka and InfluxDB is not
+The following variables are read by the configuration for remote databases. Writing to Kafka is not
 available in version 4 yet, so setting them has no effect today. The naming convention is ``OTHCTL_<backend>_<option>``.
 
 .. code-block:: text
 
     # InfluxDB
-    OTHCTL_INFLUXDB_URI, OTHCTL_INFLUXDB_TOKEN, OTHCTL_INFLUXDB_BUCKET, OTHCTL_INFLUXDB_ORG,
-    OTHCTL_INFLUXDB_PRECISION (default ns), OTHCTL_INFLUXDB_DRY_RUN, OTHCTL_INFLUXDB_DISABLE
+    OTHCTL_INFLUXDB_URI, OTHCTL_INFLUXDB_TOKEN,
+    OTHCTL_INFLUXDB_DRY_RUN, OTHCTL_INFLUXDB_DISABLE
 
     # Kafka
     OTHCTL_KAFKA_URI, OTHCTL_KAFKA_USERNAME, OTHCTL_KAFKA_PASSWORD,

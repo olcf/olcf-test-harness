@@ -82,7 +82,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             state,
             details=details,
         )
-        get_db_hub().log_event(event)
+        app, test = path_to_run.parts[-4:-2]
+        get_db_hub().log_event(event, application=app, test=test)
         event_files.write_event_file(event, path_to_run)
     except (TypeError, ValueError) as e:
         oh.log_error(f"The event is not logged to the database: {e}")

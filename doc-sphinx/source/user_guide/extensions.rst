@@ -12,8 +12,8 @@ Remote Database Logging
 
 Version 3 could log events to InfluxDB and Kafka. In version 4 every run is recorded in the local databases
 described in :ref:`section_monitoring`, through one interface that the remote backends will implement.
-The InfluxDB, Kafka, and MySQL/MariaDB backends are designed (see :ref:`section_databases`)
-but do not write records yet, and the ``OTHCTL_INFLUXDB_*`` and ``OTHCTL_KAFKA_*`` variables in
+The Kafka, and MySQL/MariaDB backends are designed (see :ref:`section_databases`)
+but do not write records yet, and the ``OTHCTL_KAFKA_*`` variables in
 :ref:`env_vars_ext` have no effect today.
 
 The utilities that update remote databases are documented in :doc:`utilities`.

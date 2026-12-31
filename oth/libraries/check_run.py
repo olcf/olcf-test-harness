@@ -135,7 +135,11 @@ def _log_metrics(apptest) -> None:
         oh.log_info("No metrics found to log to the database")
         return
     try:
-        get_db_hub().log_metrics(Metrics(run_id, metrics))
+        get_db_hub().log_metrics(
+            Metrics(run_id, metrics),
+            application=apptest.get_name_of_application(),
+            test=apptest.get_name_of_subtest(),
+        )
     except (TypeError, ValueError) as e:
         oh.log_error(f"The metrics are not logged to the database: {e}")
 
@@ -147,11 +151,15 @@ def check_apptest(apptest) -> int:
     run_archive = apptest.get_path_to_runarchive()
     db = get_db_hub()
 
-    def log_event(event: Event) -> None:
-        db.log_event(event)
+    def log_event(event: Event, application: str, test: str) -> None:
+        db.log_event(event, application=application, test=test)
         event_files.write_event_file(event, run_archive)
 
-    log_event(Event(run_id, EventName.CHECK, EventState.STARTED))
+    log_event(
+        Event(run_id, EventName.CHECK, EventState.STARTED),
+        apptest.get_name_of_application(),
+        apptest.get_name_of_subtest(),
+    )
 
     exit_value = 1
     try:
@@ -176,7 +184,9 @@ def check_apptest(apptest) -> int:
             EventName.CHECK,
             EventState.SUCCESSFUL if exit_value == 0 else EventState.FAILED,
             details={"exit_code": exit_value},
-        )
+        ),
+        apptest.get_name_of_application(),
+        apptest.get_name_of_subtest(),
     )
     return exit_value
 

@@ -369,15 +369,30 @@ class DatabaseBackend(ABC):
         pass
 
     @abstractmethod
-    def log_event(self, event: Event) -> None:
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         pass
 
     @abstractmethod
-    def log_metrics(self, metrics: Metrics) -> None:
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         pass
 
     @abstractmethod
-    def log_completion(self, completion: Completion) -> None:
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
         pass
 
     def get_run(self, run_id: Union[UUID, str]) -> Optional[Run]:
@@ -453,4 +468,10 @@ class DatabaseCorruptedRecordError(DatabaseError):
     def __init__(self, location: str, reason: str):
         super().__init__(f"corrupted database record '{location}': {reason}")
         self.location: str = location
+        self.reason: str = reason
+
+
+class DatabaseWriteRejectedError(DatabaseError):
+    def __init__(self, reason: str):
+        super().__init__(f"Database write rejected: {reason}")
         self.reason: str = reason

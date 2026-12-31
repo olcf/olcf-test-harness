@@ -718,9 +718,9 @@ Time-based lookups are served by ``get_runs``, which filters on ``time_utc`` (in
 Remote Backends
 ===============
 
-Remote backends send records over the network to a server.
+Remote backends send records over the network to a server. The only implemented remote database currently is ``InfluxDBDatabase``, with support for events, metrics, and completion records.
 
-**None of the remote backends are implemented yet.** ``MySQLDatabase``, ``KafkaDatabase``, and ``InfluxDBDatabase`` in ``oth/db/`` are stubs whose write methods raise ``NotImplementedError``. ``DBHub`` does not create them. The schemas below are the intended design, translated to the current canonical field names, and have not been implemented or tested. The stubs also lack ``log_completion``, so they cannot be instantiated until it is added.
+**Some of the remote backends are not implemented yet.** ``MySQLDatabase`` and ``KafkaDatabase`` in ``oth/db/`` are stubs whose write methods raise ``NotImplementedError``. ``DBHub`` does not create them. The schemas below are the intended design, translated to the current canonical field names, and have not been implemented or tested. The stubs also lack ``log_completion``, so they cannot be instantiated until it is added.
 
 MySQL/MariaDB
 -------------
@@ -920,5 +920,16 @@ These settings do not guarantee exactly-once end-to-end processing. A consumer m
 InfluxDB
 --------
 
-Not yet specified. ``InfluxDBDatabase`` is a stub: it is not implemented, is not created by ``DBHub``, and is not readable (``IS_READABLE = False``). ``oth/config.py`` defines ``OTHCTL_INFLUXDB_URI``, ``_TOKEN``, ``_BUCKET``, ``_ORG``, ``_PRECISION`` (default ``ns``), ``_DRY_RUN`` (default ``0``), and ``_DISABLE`` (default ``0``), but no backend uses them yet.
+InfluxDB is a columnar time-series database. The existing major versions of InfluxDB (1, 2, and 3) are vastly different, and the OTH only supports version 2. The InfluxDB implementation is still currently write-only. Most of InfluxDB's configuration (e.g., bucket, org, and precision) is done through URL encoding, e.g., ``OTHCTL_INFLUXDB_URI=https://myinfluxdb.com:1234/api/v2/write?org=myorg&bucket=mybucket"``.
+
+Database records consist of "tags", "fields", and "timestamp". Writing data with the same set of tags and timestamp will overwrite previously-written data. The current tags for runs, events, metrics, and completion records are ``machine``, ``runtag``, ``application``, and ``test``, and the timestamp is written in microseconds.
+
+Prior to recording data, the user is responsible for setting up proper buckets, organizations, and API tokens. The measurements (similar to a SQL table) can be automatically created, and will take on the schema of the first record -- most importantly, the data type of each element.
+
+Th OTH logs to the following measurements:
+
+- ``runs`` -- one record per run, with all run metadata (e.g., path to tests).
+- ``events`` -- one record for each ``(run_id, name, state)`` transition.
+- ``metrics`` -- one record per run.
+- ``completions`` -- one record per run, at the completion of the run.
 

@@ -8,6 +8,7 @@ from oth.config import get_config
 from oth.output_hub import oh
 
 from .helpers import completion_of, final_state_of_run
+from .influxdb import InfluxDBDatabase
 from .schema import (
     Completion,
     DatabaseBackend,
@@ -46,10 +47,27 @@ class DBHub:
             self._add_backend(TextFileDatabase)
         if cfg.db_sqlite_enable == "1":
             self._add_backend(SQLiteDatabase)
+        if cfg.influxdb_uri:
+            self._add_backend(InfluxDBDatabase)
 
     def _add_backend(self, backend_type: Callable[[], DatabaseBackend]) -> None:
+        cfg = get_config()
         try:
-            self.db_backends.append(backend_type())
+            if issubclass(backend_type, InfluxDBDatabase):
+                uris = cfg.influxdb_uri.split(";")
+                tokens = cfg.influxdb_token.split(";")
+                if not len(tokens) == len(uris):
+                    raise ValueError(
+                        "The number of InfluxDB URIs and Tokens must be equal."
+                    )
+
+                for server_idx in range(len(uris)):
+                    self.db_backends.append(
+                        backend_type(uris[server_idx], tokens[server_idx])
+                    )
+            else:
+                # Use a generic no-arg initialization
+                self.db_backends.append(backend_type())
         except Exception as e:
             oh.log_error(
                 f"{backend_type.__name__}: cannot be set up: {e}", exc_info=True
@@ -75,8 +93,15 @@ class DBHub:
     def log_run(self, run: Run) -> None:
         self._log_all("runs", lambda b: b.log_run(run))
 
-    def log_event(self, event: Event) -> None:
-        self._log_all("events", lambda b: b.log_event(event))
+    def log_event(
+        self,
+        event: Event,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
+        self._log_all(
+            "events", lambda b: b.log_event(event, application=application, test=test)
+        )
 
         final_state = final_state_of_run(event)
         if final_state is None:
@@ -89,13 +114,29 @@ class DBHub:
         except (TypeError, ValueError) as e:
             oh.log_error(f"The completion of run {event.run_id} is not logged: {e}")
             return
-        self.log_completion(completion)
+        self.log_completion(completion, application=application, test=test)
 
-    def log_metrics(self, metrics: Metrics) -> None:
-        self._log_all("metrics", lambda b: b.log_metrics(metrics))
+    def log_metrics(
+        self,
+        metrics: Metrics,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
+        self._log_all(
+            "metrics",
+            lambda b: b.log_metrics(metrics, application=application, test=test),
+        )
 
-    def log_completion(self, completion: Completion) -> None:
-        self._log_all("completions", lambda b: b.log_completion(completion))
+    def log_completion(
+        self,
+        completion: Completion,
+        application: Optional[str] = None,
+        test: Optional[str] = None,
+    ) -> None:
+        self._log_all(
+            "completions",
+            lambda b: b.log_completion(completion, application=application, test=test),
+        )
 
     def _get_first(self, what: str, read: Callable[[DatabaseBackend], Optional[T]]):
         """The first result from a readable backend that has one, or None."""

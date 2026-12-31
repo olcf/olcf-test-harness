@@ -58,7 +58,9 @@ def update(args: ap.Namespace) -> None:
                         EventName.BUILD,
                         EventState.FAILED,
                         details={"reason": "TIMEOUT"},
-                    )
+                    ),
+                    application=run.application,
+                    test=run.test,
                 )
                 failed += 1
                 oh.print(
@@ -97,7 +99,9 @@ def update(args: ap.Namespace) -> None:
                                 "scheduler_state": job_status.detail,
                             },
                             time_utc=job_status.end_time,
-                        )
+                        ),
+                        application=run.application,
+                        test=run.test,
                     )
                 failed += 1
                 oh.print(
@@ -111,7 +115,9 @@ def update(args: ap.Namespace) -> None:
                         now,
                         scheduler_job_id,
                         job_status.exit_code,
-                    )
+                    ),
+                    application=run.application,
+                    test=run.test,
                 )
             elif job_status.state is JobState.COMPLETED:
                 if (
@@ -124,7 +130,9 @@ def update(args: ap.Namespace) -> None:
                             EventName.EXECUTE,
                             EventState.SUCCESSFUL,
                             time_utc=job_status.end_time,
-                        )
+                        ),
+                        application=run.application,
+                        test=run.test,
                     )
                 completed += 1
                 oh.print(
@@ -138,7 +146,9 @@ def update(args: ap.Namespace) -> None:
                         now,
                         scheduler_job_id,
                         job_status.exit_code,
-                    )
+                    ),
+                    application=run.application,
+                    test=run.test,
                 )
             else:
                 continue
